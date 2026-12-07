@@ -1,0 +1,166 @@
+body { font-family: sans-serif; margin: 0.5em 1.2em 1.2em; max-width: 100%; text-align: center; }
+    .picker { border: 1px solid #ccc; border-radius: 8px; padding: 0.8em; width: 49.5%; display: inline-block; vertical-align: top; margin-right: 0; box-sizing: border-box; }
+    .picker:last-of-type { margin-right: 0; }
+    /* The sort header row sits between the filter row and the list, so the
+       list itself only needs a hair of separation from its header. */
+    .file-list { border: 1px solid #ddd; height: 600px; overflow-y: auto; margin-top: 0.1em; padding: 0.5em; }
+    .file-list a { text-align: left; }
+    .list-item { display: flex; align-items: center; gap: 0.25em; }
+    .list-item:hover { background-color: #eef; }
+    .list-item a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* File Size / Changed Date columns and their clickable
+       sort headers. Header and data cells share fixed ch-based widths (ch
+       is exact in the monospace font both use) so the columns line up
+       however the browser resolves 'monospace'; both sit right-anchored
+       next to the per-row buttons while the name column flexes. The
+       header's trailing spacers are invisible clones of the row's
+       copy/short-link buttons so the button area has the same width in
+       header and rows. */
+    .item-size, .item-mtime {
+      flex-shrink: 0;
+      font-family: monospace;
+      font-size: 0.8em;
+      color: #666;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .item-size, .hdr-size { width: 13ch; }
+    .item-mtime, .hdr-mtime { width: 17ch; }
+    .list-header { display: flex; align-items: center; gap: 0.25em; margin-top: 0.4em; padding: 0 0.5em; }
+    .list-header .hdr {
+      flex-shrink: 0;
+      margin: 0;
+      padding: 0.1em 0;
+      border: none;
+      background: none;
+      font-size: 0.8em;
+      font-family: monospace;
+      color: #666;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+    .hdr-name { flex: 1; min-width: 0; text-align: left; padding-left: 0.2em; }
+    .hdr:hover { color: #000; }
+    .hdr.active { color: #000; font-weight: bold; }
+    .hdr-spacer { visibility: hidden; }
+    .list-icon-btn {
+      flex-shrink: 0;
+      margin-top: 0;
+      padding: 0.05em 0.35em;
+      font-size: 0.75em;
+      line-height: 1.4;
+      border: 1px solid #ccc;
+      border-radius: 3px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .list-icon-btn:hover { background: #eef2ff; }
+    .picker { text-align: left; }
+    #compare-btn { width: 50%; max-width: 600px; padding: 0.5em 1em; font-size: 1em; margin-top: 0.6em; }
+    #copylink-btn { padding: 0.5em 1em; font-size: 1em; margin-left: 0.5em; margin-top: 0.6em; background-color: #e8f0fe; }
+    #shortlink-btn { padding: 0.5em 1em; font-size: 1em; margin-left: 0.5em; margin-top: 0.6em; background-color: #e8f0fe; }
+    .path-display {
+      font-size: 0.8em;
+      font-weight: normal;
+      word-break: break-all;
+      overflow-wrap: anywhere;
+      min-height: 2em;
+      line-height: 1.3em;
+      font-family: monospace;
+      color: #444;
+    }
+    .icon-btn {
+      flex-shrink: 0;
+      margin-top: 0.5em;
+      padding: 0.3em 0.5em;
+      font-size: 0.9em;
+      line-height: 1.2;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .icon-btn:hover { background: #eef2ff; }
+    /* Reload button while its re-fetch is in flight. */
+    .icon-btn.spinning { animation: btn-spin 0.9s linear infinite; }
+    @keyframes btn-spin { to { transform: rotate(360deg); } }
+    /* Entries that appeared in this directory since the previous listing
+       (reload): green, holding a few seconds, then fading out. */
+    .list-item.new-entry { animation: new-entry-fade 6s ease-out forwards; }
+    @keyframes new-entry-fade { 0%, 70% { background-color: #c8f0c8; } 100% { background-color: transparent; } }
+    button { margin-top: 1em; padding: 0.5em 1em; font-size: 1em; }
+    /* Buttons default to the browser's native widget chrome, whose effective
+       height varies by platform/theme independent of padding/font-size. Force
+       a flat, explicitly-sized box model on every button in this row so the
+       icon buttons line up exactly with the text buttons. */
+    .button-row button {
+      box-sizing: border-box;
+      appearance: none;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      border: 1px solid #ccc;
+      line-height: 1.2;
+    }
+    .button-row button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .sync-btn { margin-top: 0.5em; padding: 0.3em 0.8em; font-size: 0.9em; margin-right: 0.3em; background: #fff; }
+    .sync-structure-btn { margin-top: 0.5em; padding: 0.3em 0.8em; font-size: 0.9em; background-color: #ffe6e6; margin-right: 0.3em; }
+    .sync-structure-btn:hover { background-color: #ffcccc; }
+    .sync-structure-btn:disabled { background-color: #ccc; cursor: not-allowed; }
+    .path-load-btn { margin-top: 0.5em; padding: 0.3em 0.8em; font-size: 0.9em; margin-left: auto; background: #fff; }
+    .button-row { display: flex; align-items: center; gap: 0.3em; margin-top: 0.5em; }
+    .path-input {
+      width: 100%;
+      margin-top: 0.5em;
+      padding: 0.4em 0.5em;
+      box-sizing: border-box;
+      font-family: monospace;
+      font-size: 0.8em;
+      color: #444;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    .filter-row { display: flex; align-items: center; gap: 0.3em; margin-top: 0.35em; }
+    .filter-input {
+      flex: 1;
+      min-width: 0;
+      margin-top: 0;
+      padding: 0.25em 0.5em;
+      box-sizing: border-box;
+      font-family: monospace;
+      font-size: 0.8em;
+      color: #444;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    /* Highlight the input whenever a filter is hiding entries: a filtered
+       listing otherwise looks identical to a complete one. */
+    .filter-input.active { background-color: #fffbe6; border-color: #d4a017; }
+    .filter-count { font-size: 0.72em; color: #666; white-space: nowrap; min-width: 4.5em; text-align: right; }
+    .filter-btn {
+      flex-shrink: 0;
+      margin-top: 0;
+      padding: 0.15em 0.4em;
+      font-size: 0.8em;
+      line-height: 1.4;
+      border: 1px solid #ccc;
+      border-radius: 3px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .filter-btn:hover { background: #eef2ff; }
+    .filter-btn.active { background: #ffe6b3; border-color: #d4a017; }
+    a { text-decoration: none; display: block; padding: 0.2em; }
+    /* Only the unwrapped ".." parent-dir link should hover-highlight itself;
+       per-item links are wrapped in .list-item, which handles hover/selection
+       for the whole row -- otherwise the link's own hover background paints
+       over the row's selected-highlight color within its own area. */
+    .file-list > a:hover { background-color: #eef; }
+    @media (max-width: 1500px) { .file-list { height: 500px; } .button-row { flex-wrap: wrap; gap: 0.2em; } .sync-btn, .sync-structure-btn, .path-load-btn { padding: 0.3em 0.5em; font-size: 0.8em; } }
+    /* On narrow screens the Changed Date column costs too much name space;
+       the size column stays (it is small). */
+    @media (max-width: 700px) { .file-list { height: 400px; } .item-mtime, .hdr-mtime { display: none; } }

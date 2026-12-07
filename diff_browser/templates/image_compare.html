@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Image Comparison - Test Results Comparator</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='image_compare.css') }}" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,
+    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
+      <rect x='0' y='0' width='70' height='70' rx='12' fill='%232563eb' fill-opacity='0.85'/>
+      <rect x='30' y='30' width='70' height='70' rx='12' fill='%23d97706' fill-opacity='0.85'/>
+    </svg>">
+</head>
+<body>
+<header>
+  <h1>Compare</h1>
+  <div class="field">
+    <label for="baseUrl">Base</label>
+    <input type="text" id="baseUrl" value="">
+  </div>
+  <button id="swapBtn" title="Swap Base and Target URLs">⇄</button>
+  <div class="field">
+    <label for="targetUrl">Target</label>
+    <input type="text" id="targetUrl" value="">
+  </div>
+  <button id="loadBtn">Load</button>
+  <button id="shareBtn" title="Copy a rich-text link to this exact comparison (right-click: plain URL)">📋</button>
+  <button id="shortlinkBtn" title="Create a short link to this exact comparison, copied as rich text (right-click: plain URL)">🔗</button>
+  <div class="seg-group" id="layoutSwitch">
+    <button data-layout="horizontal">↔ Horizontal</button>
+    <button data-layout="vertical">↕ Vertical</button>
+    <button data-layout="overlay">🎚 Overlay</button>
+  </div>
+</header>
+
+<main>
+  <div id="sideBySide" class="horizontal">
+    <div class="pane">
+      <div class="panel-label base">Base</div>
+      <img id="imgBase" alt="Base image" title="Click to view actual size">
+    </div>
+    <div class="pane">
+      <div class="panel-label target">Target</div>
+      <img id="imgTarget" alt="Target image" title="Click to view actual size">
+    </div>
+  </div>
+
+  <div id="overlayView">
+    <div id="overlayBody">
+      <div id="overlayStage">
+        <img id="baseImg" alt="Base image">
+        <img id="overlayImg" alt="Target image (overlay)">
+      </div>
+      <div class="overlay-sidebar">
+        <div>
+          <div class="ctrl-row"><label for="opacity">Opacity</label><span id="opacityVal">50%</span></div>
+          <input type="range" id="opacity" min="0" max="100" value="50">
+        </div>
+        <div>
+          <div class="ctrl-row"><label for="scale">Scale</label><span id="scaleVal">100%</span></div>
+          <input type="range" id="scale" min="25" max="300" value="100">
+        </div>
+        <button id="resetOverlay">↺ Reset position/scale</button>
+        <p class="overlay-hint">Drag the top (Target) image to align it. Scroll wheel over it to zoom.</p>
+      </div>
+    </div>
+  </div>
+</main>
+  <script>
+    // Server-injected configuration/state consumed by image_compare.js.
+    window.DIFF_BROWSER = {{ bootstrap | tojson }};
+  </script>
+  <script src="{{ url_for('static', filename='image_compare.js') }}"></script>
+</body>
+</html>

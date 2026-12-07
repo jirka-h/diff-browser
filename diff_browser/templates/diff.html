@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Diff - Test Results Comparator</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='diff.css') }}" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,
+    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
+      <rect x='0' y='0' width='70' height='70' rx='12' fill='%232563eb' fill-opacity='0.85'/>
+      <rect x='30' y='30' width='70' height='70' rx='12' fill='%23d97706' fill-opacity='0.85'/>
+    </svg>">
+</head>
+<body>
+<header>
+  <h1>Diff</h1>
+  <div class="urls">
+    <div class="field"><label>Base</label><a href="{{ url1 }}" title="{{ url1 }}">{{ url1 }}</a></div>
+    <div class="field"><label>Target</label><a href="{{ url2 }}" title="{{ url2 }}">{{ url2 }}</a></div>
+  </div>
+  <div class="actions">
+    <a class="btn" href="?url1={{ url2 | urlencode }}&amp;url2={{ url1 | urlencode }}" title="Swap Base and Target">⇄ Swap</a>
+    <a class="btn" href="javascript:history.back()">← Back</a>
+  </div>
+</header>
+<main>
+  {% if notice %}<p class="notice">{{ notice }}</p>{% endif %}
+  {% if table %}{{ table | safe }}{% endif %}
+</main>
+</body>
+</html>

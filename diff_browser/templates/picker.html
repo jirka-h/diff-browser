@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Test Results Comparator</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='picker.css') }}" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,
+    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
+      <rect x='0' y='0' width='50' height='100' fill='%234CAF50'/>
+      <rect x='50' y='0' width='50' height='100' fill='%23E53935'/>
+      <path d='M10 50 L30 30 M10 50 L30 70 M10 50 H90 M90 50 L70 30 M90 50 L70 70' stroke='%23000000' stroke-width='6' stroke-linecap='round' stroke-linejoin='round' fill='none'/>
+    </svg>">
+</head>
+<body>
+<div class="picker">
+    <div id="base-path" class="path-display"></div>
+    <div class="button-row">
+      <button class="sync-btn" id="sync-base-btn" title="Copy the Target path to Base side">➡️ Sync to Target Path</button>
+      <button class="sync-structure-btn" id="sync-structure-base-btn" disabled title="Update path after UUID using Target's structure. Requires both paths to contain UUIDs.">🔄 Apply Target Structure</button>
+      <button class="sync-btn" id="base-root-btn" title="Go to root directory">🏠 Root</button>
+      <button class="sync-btn" id="base-go-back" disabled title="Go back in Base history">⬅️</button>
+      <button class="sync-btn" id="base-go-forward" disabled title="Go forward in Base history">➡️</button>
+      <button class="path-load-btn" id="base-path-load" title="Load the path entered in the text field">Load</button>
+      <button class="icon-btn" id="base-reload-btn" title="Reload this panel's current directory (keeps filter and scroll position; entries that landed since the last listing flash green)">↻</button>
+      <button class="icon-btn" id="base-copy-btn" title="Copy this panel's current directory as a rich-text link (right-click: plain URL)">📋</button>
+      <button class="icon-btn" id="base-shortlink-btn" title="Create a short link to this panel's current directory, copied as rich text (right-click: plain URL)">🔗</button>
+    </div>
+    <input type="text" id="base-path-input" class="path-input" placeholder="Enter path...">
+    <div class="filter-row">
+      <input type="text" id="base-filter-input" class="filter-input" placeholder="Filter (e.g. *rc2*) — Esc clears">
+      <span class="filter-count" id="base-filter-count"></span>
+      <button class="filter-btn" id="base-filter-pin" title="Sticky: keep this filter in every directory of this panel. Off (default): the filter applies to the current directory only — it is cleared when you navigate into a subdirectory and restored when you come back.">📌</button>
+      <button class="filter-btn" id="base-filter-link" title="Link filters: typing a filter applies it to both panels at once.">🔗</button>
+    </div>
+    <div class="list-header">
+      <button class="hdr hdr-name" id="base-hdr-name" data-label="Name" title="Sort by name (click again to reverse)">Name</button>
+      <button class="hdr hdr-size" id="base-hdr-size" data-label="File Size" title="Sort by file size; entries without a size last">File Size</button>
+      <button class="hdr hdr-mtime" id="base-hdr-mtime" data-label="Changed Date" title="Sort by changed date; entries without a date last">Changed Date</button>
+      <button class="list-icon-btn hdr-spacer" aria-hidden="true" tabindex="-1">📋</button>
+      <button class="list-icon-btn hdr-spacer" aria-hidden="true" tabindex="-1">🔗</button>
+    </div>
+    <div class="file-list" id="base-list"></div>
+  </div>
+  <div class="picker">
+    <div id="target-path" class="path-display"></div>
+    <div class="button-row">
+      <button class="sync-btn" id="sync-target-btn" title="Copy the Base path to Target side">⬅️ Sync to Base Path</button>
+      <button class="sync-structure-btn" id="sync-structure-target-btn" disabled title="Update path after UUID using Base's structure. Requires both paths to contain UUIDs.">🔄 Apply Base Structure</button>
+      <button class="sync-btn" id="target-root-btn" title="Go to root directory">🏠 Root</button>
+      <button class="sync-btn" id="target-go-back" disabled title="Go back in Target history">⬅️</button>
+      <button class="sync-btn" id="target-go-forward" disabled title="Go forward in Target history">➡️</button>
+      <button class="path-load-btn" id="target-path-load" title="Load the path entered in the text field">Load</button>
+      <button class="icon-btn" id="target-reload-btn" title="Reload this panel's current directory (keeps filter and scroll position; entries that landed since the last listing flash green)">↻</button>
+      <button class="icon-btn" id="target-copy-btn" title="Copy this panel's current directory as a rich-text link (right-click: plain URL)">📋</button>
+      <button class="icon-btn" id="target-shortlink-btn" title="Create a short link to this panel's current directory, copied as rich text (right-click: plain URL)">🔗</button>
+    </div>
+    <input type="text" id="target-path-input" class="path-input" placeholder="Enter path...">
+    <div class="filter-row">
+      <input type="text" id="target-filter-input" class="filter-input" placeholder="Filter (e.g. *rc2*) — Esc clears">
+      <span class="filter-count" id="target-filter-count"></span>
+      <button class="filter-btn" id="target-filter-pin" title="Sticky: keep this filter in every directory of this panel. Off (default): the filter applies to the current directory only — it is cleared when you navigate into a subdirectory and restored when you come back.">📌</button>
+      <button class="filter-btn" id="target-filter-link" title="Link filters: typing a filter applies it to both panels at once.">🔗</button>
+    </div>
+    <div class="list-header">
+      <button class="hdr hdr-name" id="target-hdr-name" data-label="Name" title="Sort by name (click again to reverse)">Name</button>
+      <button class="hdr hdr-size" id="target-hdr-size" data-label="File Size" title="Sort by file size; entries without a size last">File Size</button>
+      <button class="hdr hdr-mtime" id="target-hdr-mtime" data-label="Changed Date" title="Sort by changed date; entries without a date last">Changed Date</button>
+      <button class="list-icon-btn hdr-spacer" aria-hidden="true" tabindex="-1">📋</button>
+      <button class="list-icon-btn hdr-spacer" aria-hidden="true" tabindex="-1">🔗</button>
+    </div>
+    <div class="file-list" id="target-list"></div>
+  </div>
+  <div style="margin-top: 0.1em;">
+    <button id="compare-btn">Compare</button>
+    <button id="copylink-btn" title="Copy a rich-text link to this picker view, i.e. both panels' state (right-click: plain URL)">📋 Copy Link to This View</button>
+    <button id="shortlink-btn" title="Create a short link to this picker view, copied as rich text (right-click: plain URL)">🔗 Short Link to This View</button>
+  </div>
+  <script>
+    // Server-injected configuration/state consumed by picker.js.
+    window.DIFF_BROWSER = {{ bootstrap | tojson }};
+  </script>
+  <script src="{{ url_for('static', filename='picker.js') }}"></script>
+</body>
+</html>

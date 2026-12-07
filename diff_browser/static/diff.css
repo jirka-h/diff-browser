@@ -1,0 +1,96 @@
+body {
+  font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+  margin: 0;
+  background: #f4f5f7;
+  color: #222;
+}
+header {
+  padding: 0.5em 0.8em;
+  background: #fff;
+  border-bottom: 1px solid #ddd;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  flex-wrap: wrap;
+}
+h1 { font-size: 0.95em; margin: 0; flex-shrink: 0; }
+.urls { flex: 1; min-width: 300px; }
+.field { display: flex; gap: 0.4em; align-items: baseline; min-width: 0; }
+.field label {
+  font-size: 0.72em;
+  color: #666;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+.field a {
+  font-family: monospace;
+  font-size: 0.78em;
+  color: #2563eb;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.field a:hover { text-decoration: underline; }
+.actions { display: flex; gap: 0.4em; }
+.btn {
+  padding: 0.35em 0.8em;
+  font-size: 0.85em;
+  background: #fff;
+  color: #444;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn:hover { background: #eef2ff; }
+
+main { padding: 0.8em; overflow-x: auto; }
+.notice {
+  background: #fffbe6;
+  border: 1px solid #d4a017;
+  border-radius: 6px;
+  padding: 0.6em 0.9em;
+  font-size: 0.9em;
+}
+
+/* difflib.HtmlDiff table (classes come from the stdlib output). */
+table.diff {
+  border-collapse: collapse;
+  background: #fff;
+  border: 1px solid #ddd;
+  font-family: monospace;
+  font-size: 0.78em;
+}
+table.diff th {
+  font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+  font-size: 1em;
+  text-align: left;
+  padding: 0.3em 0.6em;
+  background: #f0f2f5;
+  border: 1px solid #ddd;
+}
+table.diff td {
+  padding: 0 0.4em;
+  vertical-align: top;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+td.diff_header, th.diff_header {
+  color: #999;
+  text-align: right;
+  background: #fafafa;
+  border-right: 1px solid #e5e5e5;
+  user-select: none;
+}
+td.diff_next {
+  color: #bbb;
+  font-size: 0.85em;
+  text-align: center;
+  border-right: 1px solid #e5e5e5;
+}
+td.diff_next a { color: #99c; text-decoration: none; }
+.diff_sub { background: #fdd; }
+.diff_add { background: #dfd; }
+.diff_chg { background: #ffdd88; }
