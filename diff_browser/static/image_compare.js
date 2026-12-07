@@ -266,7 +266,18 @@ const imgBase = document.getElementById('imgBase');
     shortenAndCopy(window.location.href, imageCompareName(), document.getElementById('shortlinkBtn'), false);
   };
 
-  // Initial render
+  // Initial render. The URL inputs ship empty in the HTML; fill them
+  // (and the control readouts) from the injected state BEFORE the first
+  // image load, or loadImages() runs on empty inputs and syncUrl()
+  // rewrites the shareable URL to defaults.
+  baseUrlInput.value = DIFF_BROWSER.baseUrl;
+  targetUrlInput.value = DIFF_BROWSER.targetUrl;
+  opacitySlider.value = initialOpacity;
+  document.getElementById('opacityVal').textContent = initialOpacity + '%';
+  scaleSlider.value = initialScale;
+  document.getElementById('scaleVal').textContent = initialScale + '%';
+  scrollInputToEnd(baseUrlInput);
+  scrollInputToEnd(targetUrlInput);
   setLayout(initialLayout);
   loadImages();
 
