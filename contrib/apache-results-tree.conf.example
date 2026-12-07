@@ -1,0 +1,27 @@
+# Example configuration for the HTTP server that publishes the results
+# tree the Diff Browser points at. Tested with Apache httpd 2.4
+# (mod_autoindex); see README.md ("Results tree server") for what the
+# browser needs from the server.
+#
+# The rules below reproduce the behavior the reference deployment relies
+# on: render common log/report extensions as plain text, and serve .gz
+# siblings of HTML/text with transfer compression so a browser (and the
+# Diff Browser /view proxy) renders them decompressed.
+
+<IfModule mod_autoindex.c>
+    # HTMLTable emits the listing as a <table> whose rows the Diff
+    # Browser scrapes for names, sizes and modification times.
+    # NameWidth=* keeps long run-directory names untruncated.
+    IndexOptions FancyIndexing HTMLTable NameWidth=* SuppressDescription
+</IfModule>
+
+# Render common report/log extensions as plain text so browsers display
+# them instead of downloading.
+AddType text/plain .log .txt .list .out .output .csv .tsv .conf .cfg .ini \
+                 .diff .patch .md .report .summary
+
+# Serve .gz files with transfer compression: requesting gallery.html.gz
+# renders the decompressed page. The Diff Browser /view proxy handles
+# both this shape (Content-Encoding: gzip) and servers that send raw
+# application/gzip instead.
+AddEncoding gzip .gz

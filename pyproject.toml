@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "diff-browser"
+version = "0.1.0"
+description = "Two-panel directory diff browser over an HTTP-served results tree"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Jirka Hladky" }]
+requires-python = ">=3.9"
+keywords = ["diff", "file-browser", "results", "benchmark", "testing"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3",
+    "Topic :: Internet :: WWW/HTTP :: WSGI :: Application",
+]
+dependencies = [
+    "flask>=2.0",
+    "requests>=2.25",
+    "beautifulsoup4>=4.9",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+]
+
+[project.scripts]
+diff-browser = "diff_browser.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["diff_browser*"]
+
+[tool.setuptools.package-data]
+diff_browser = ["templates/*", "static/*"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]

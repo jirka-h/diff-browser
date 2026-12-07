@@ -1,0 +1,25 @@
+# systemd user unit for the Diff Browser.
+#
+# Install (after "pip install --user /path/to/diff-browser"):
+#   mkdir -p ~/.config/systemd/user
+#   cp diff-browser.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now diff-browser
+#
+# Logs:
+#   journalctl --user -u diff-browser -f
+
+[Unit]
+Description=Diff Browser (two-panel results tree comparator)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/diff-browser
+EnvironmentFile=-%h/diff-browser/.env
+ExecStart=/usr/bin/gunicorn --bind 127.0.0.1:5001 --workers 2 --timeout 120 diff_browser.app:app
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

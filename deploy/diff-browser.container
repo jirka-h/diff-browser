@@ -1,0 +1,31 @@
+# Podman quadlet (systemd unit generator) for the Diff Browser.
+#
+# Build the image first (from the repo root):
+#   podman build -t diff-browser .
+#
+# Install as a user unit:
+#   mkdir -p ~/.config/containers/systemd
+#   cp diff-browser.container ~/.config/containers/systemd/
+#   systemctl --user daemon-reload
+#   systemctl --user start diff-browser.service
+#
+# The app then answers on 127.0.0.1:5001, ready for the httpd reverse
+# proxy (see httpd-reverse-proxy.conf). Point DIFF_BROWSER_TREE_URL at
+# your results tree from ~/.diff-browser.env.
+
+[Container]
+ContainerName=diff-browser
+Image=localhost/diff-browser:latest
+PublishPort=127.0.0.1:5001:5000
+EnvironmentFile=%h/.diff-browser.env
+
+# For an HTTPS results tree behind a private CA, mount the CA bundle and
+# uncomment:
+#Volume=%h/.diff-browser/lab-ca.pem:/etc/pki/lab-ca.pem:ro,Z
+#Environment=REQUESTS_CA_BUNDLE=/etc/pki/lab-ca.pem
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
