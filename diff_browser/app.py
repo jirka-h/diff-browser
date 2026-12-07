@@ -86,6 +86,7 @@ def index():
         "externalDiffUrl": cfg.external_diff_url,
         "shortenerEnabled": cfg.shortener_enabled,
         "viewProxyEnabled": cfg.view_proxy_enabled,
+        "timezone": cfg.timezone,
     })
 
 

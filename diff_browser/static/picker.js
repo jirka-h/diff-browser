@@ -9,6 +9,7 @@
     const urlBasePath = window.location.pathname.replace(/\/$/, '');
     const BASE_REPORT_URL = DIFF_BROWSER.baseUrl;
     const shortenerEnabled = Boolean(DIFF_BROWSER.shortenerEnabled);
+    const TIMEZONE = DIFF_BROWSER.timezone || "";
 
     // Canonicalize a virtual path: collapse '//', drop '.' segments, resolve
     // '..' against the root, keep the trailing slash of directories; root is
@@ -136,6 +137,64 @@
       target: { key: "name", dir: 1 }
     };
     const LAST_ITEMS = { base: null, target: null };
+
+    // --- Exact (second-resolution) timestamps on hover -------------------
+    // The tree's directory listings carry minute precision only (the date
+    // format is compiled into mod_autoindex). The per-file Last-Modified
+    // response header does carry seconds, so resting the pointer on a row
+    // (or selecting the file) fires one cached HEAD request and upgrades
+    // the date tooltip to HH:MM:SS in the tree server's timezone.
+    // Directories have no Last-Modified and keep the listing value.
+    const MTIME_HEAD_CACHE = new Map();
+    let mtimeHoverTimer = null;
+
+    function fetchExactMtimeMs(url) {
+      // Cache the promise: repeated hovers share one in-flight request.
+      if (MTIME_HEAD_CACHE.has(url)) {
+        return MTIME_HEAD_CACHE.get(url);
+      }
+      const promise = fetch(url, { method: "HEAD" }).then(
+        (resp) => {
+          const lm = resp.headers.get("Last-Modified");
+          const ms = lm ? Date.parse(lm) : NaN;
+          return isNaN(ms) ? null : ms;
+        },
+        () => null
+      );
+      MTIME_HEAD_CACHE.set(url, promise);
+      return promise;
+    }
+
+    function formatExactMtime(ms) {
+      const opts = { year: "numeric", month: "2-digit", day: "2-digit",
+                     hour: "2-digit", minute: "2-digit", second: "2-digit",
+                     hour12: false };
+      const tz = TIMEZONE || "UTC";
+      try {
+        // "sv-SE" yields ISO-like ordering: 2026-10-19 18:42:26.
+        const s = new Date(ms).toLocaleString("sv-SE", Object.assign({ timeZone: tz }, opts));
+        return tz === "UTC" ? s + " UTC" : s;
+      } catch (e) {
+        // Unknown timezone name: fall back to explicit UTC.
+        return new Date(ms).toISOString().replace("T", " ").slice(0, 19) + " UTC";
+      }
+    }
+
+    function armMtimeEnrichment(row, item, mtimeSpan) {
+      // Rest-delayed: sweeping the pointer across the list must not fire
+      // one HEAD per row crossed; only resting on a row (350 ms) does.
+      row.onmouseover = () => {
+        if (item.is_dir || !item.mtime) return;
+        clearTimeout(mtimeHoverTimer);
+        mtimeHoverTimer = setTimeout(async () => {
+          const ms = await fetchExactMtimeMs(item.full_url);
+          if (ms != null) {
+            mtimeSpan.title = "Changed: " + formatExactMtime(ms);
+          }
+        }, 350);
+      };
+      row.onmouseout = () => clearTimeout(mtimeHoverTimer);
+    }
 
     function currentPathFor(side) {
       return side === "base" ? currentBasePath : currentTargetPath;
@@ -406,6 +465,13 @@
                 row.style.backgroundColor = "#cdf";
               }
             }
+            // Selecting a file also warms its exact-mtime cache so the
+            // next hover shows seconds without a wait.
+            fetchExactMtimeMs(item.full_url).then((ms) => {
+              if (ms != null) {
+                mtimeSpan.title = "Changed: " + formatExactMtime(ms);
+              }
+            });
           }
         };
         row.ondblclick = () => {
@@ -470,6 +536,7 @@
           // small monospace column.
           mtimeSpan.title = "Changed: " + item.mtime.replace("T", " ");
         }
+        armMtimeEnrichment(row, item, mtimeSpan);
         row.appendChild(a);
         row.appendChild(sizeSpan);
         row.appendChild(mtimeSpan);
