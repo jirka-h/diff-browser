@@ -96,12 +96,6 @@ class Config(object):
         # /view redirects to the requested URL.
         self.view_proxy_enabled = _bool(env.get("DIFF_BROWSER_VIEW_PROXY"), True)
 
-        # IANA timezone of the tree server's local time, so hover-fetched
-        # exact timestamps (Last-Modified carries seconds; listings carry
-        # minute precision) render in the same zone as the listing dates.
-        # Empty means UTC, labeled as such.
-        self.timezone = (env.get("DIFF_BROWSER_TIMEZONE") or "").strip()
-
         # Fetch guard rails: timeout for tree requests, and byte/line caps.
         # Files larger than the proxy cap are never proxied (the client is
         # redirected to the raw URL); diffs larger than the diff caps get

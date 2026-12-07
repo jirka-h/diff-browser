@@ -76,7 +76,6 @@ file in the working directory (see [`.env.example`](.env.example)).
 | `DIFF_BROWSER_EXTERNAL_DIFF_URL` | unset | Diff web service handed `?url1=&url2=` (backend `external`) |
 | `DIFF_BROWSER_SHORTENER_URL` | unset | Shortener form API; unset hides short-link buttons |
 | `DIFF_BROWSER_VIEW_PROXY` | `on` | `off` disables `/view` normalization |
-| `DIFF_BROWSER_TIMEZONE` | unset | IANA zone of the tree server's local time, for hover-fetched exact timestamps (unset = UTC, labeled) |
 | `DIFF_BROWSER_FETCH_TIMEOUT` | `10` | Seconds for tree fetches |
 | `DIFF_BROWSER_VIEW_MAX_BYTES` | `52428800` | Cap for proxied files |
 | `DIFF_BROWSER_DIFF_MAX_BYTES` | `5242880` | Cap per diff input |

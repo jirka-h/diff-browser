@@ -57,11 +57,6 @@ class ConfigTest(unittest.TestCase):
         cfg = make_config(DIFF_BROWSER_DIFF_BACKEND="nonsense")
         self.assertEqual(cfg.diff_backend, "builtin")
 
-    def test_timezone(self):
-        self.assertEqual(make_config().timezone, "")
-        cfg = make_config(DIFF_BROWSER_TIMEZONE="Europe/Prague")
-        self.assertEqual(cfg.timezone, "Europe/Prague")
-
 
 class IsUnderTreeTest(unittest.TestCase):
     def test_prefix_rules(self):
@@ -272,13 +267,11 @@ class MiscRoutesTest(AppTestBase):
 
     def test_picker_bootstrap(self):
         app = diff_browser.create_app(make_config(
-            DIFF_BROWSER_SHORTENER_URL="https://short.example.com/new",
-            DIFF_BROWSER_TIMEZONE="Europe/Prague"))
+            DIFF_BROWSER_SHORTENER_URL="https://short.example.com/new"))
         resp = app.test_client().get("/?base=/a/&target=/b/")
         html = resp.data.decode()
         self.assertIn('"shortenerEnabled": true', html)
         self.assertIn('"baseUrl": "https://tree.example.com/results/"', html)
-        self.assertIn('"timezone": "Europe/Prague"', html)
         self.assertIn("static/picker.js", html)
 
     def test_image_compare_bootstrap(self):
