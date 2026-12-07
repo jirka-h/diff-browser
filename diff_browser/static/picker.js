@@ -373,7 +373,11 @@
         const a = document.createElement("a");
         a.textContent = (item.is_dir ? "📁 " : "📄 ") + item.name;
         a.title = item.name;
-        a.onclick = () => {
+        // Selection and navigation are row-level so the click target spans
+        // the whole line (name, size and date columns), as it did before
+        // the metadata columns were added; the per-row copy/short-link
+        // buttons stop propagation and keep their own actions.
+        row.onclick = () => {
           if (item.is_dir) {
             loadList(side, item.path, listId, pathId, isBase);
           } else {
@@ -404,7 +408,7 @@
             }
           }
         };
-        a.ondblclick = () => {
+        row.ondblclick = () => {
           if (!item.is_dir) {
             // Through /view when the proxy is enabled: content types come
             // back normalized (logs as text/plain, .gz decompressed). The

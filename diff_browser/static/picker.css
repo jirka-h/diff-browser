@@ -5,7 +5,7 @@ body { font-family: sans-serif; margin: 0.5em 1.2em 1.2em; max-width: 100%; text
        list itself only needs a hair of separation from its header. */
     .file-list { border: 1px solid #ddd; height: 600px; overflow-y: auto; margin-top: 0.1em; padding: 0.5em; }
     .file-list a { text-align: left; }
-    .list-item { display: flex; align-items: center; gap: 0.25em; }
+    .list-item { display: flex; align-items: center; gap: 0.25em; cursor: pointer; }
     .list-item:hover { background-color: #eef; }
     .list-item a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* File Size / Changed Date columns and their clickable
