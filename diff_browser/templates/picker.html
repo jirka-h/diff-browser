@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Test Results Comparator</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='picker.css') }}" />
+  <link rel="stylesheet" href="static/picker.css" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,
     <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
       <rect x='0' y='0' width='50' height='100' fill='%234CAF50'/>
@@ -79,6 +79,6 @@
     // Server-injected configuration/state consumed by picker.js.
     window.DIFF_BROWSER = {{ bootstrap | tojson }};
   </script>
-  <script src="{{ url_for('static', filename='picker.js') }}"></script>
+  <script src="static/picker.js"></script>
 </body>
 </html>
