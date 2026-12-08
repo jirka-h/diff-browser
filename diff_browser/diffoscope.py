@@ -75,9 +75,10 @@ class DiffoscopeStore(object):
 
     def status(self, url1, url2):
         """('done', report_path), ('running', marker_age_seconds) or
-        ('idle', None). A marker older than twice the timeout is a dead
-        job (crash, restart); it is cleared so the next request restarts
-        the comparison."""
+        ('idle', None). Markers carry the job's PID: a marker whose
+        process no longer exists (container restart, crash) is cleared
+        so the next request restarts the comparison; markers without a
+        readable PID fall back to an age heuristic."""
         pair = pair_hash(url1, url2)
         report = self.report_path(pair)
         if os.path.exists(report):
@@ -85,7 +86,15 @@ class DiffoscopeStore(object):
         marker = self.marker_path(pair)
         if os.path.exists(marker):
             age = time.time() - os.path.getmtime(marker)
-            if age > 2 * (self.config.diffoscope_timeout + 60):
+            pid = self._marker_pid(marker)
+            if pid is not None:
+                if age > 30 and not os.path.exists("/proc/%d" % pid):
+                    try:
+                        os.unlink(marker)
+                    except OSError:
+                        pass
+                    return "idle", None
+            elif age > 2 * (self.config.diffoscope_timeout + 60):
                 try:
                     os.unlink(marker)
                 except OSError:
@@ -93,6 +102,14 @@ class DiffoscopeStore(object):
                 return "idle", None
             return "running", age
         return "idle", None
+
+    @staticmethod
+    def _marker_pid(marker):
+        try:
+            with open(marker) as f:
+                return int(f.read().strip())
+        except (OSError, ValueError):
+            return None
 
     def start(self, url1, url2):
         """Start a detached job for the pair. True when this call created
@@ -109,20 +126,27 @@ class DiffoscopeStore(object):
             os.close(fd)
         except FileExistsError:
             return False
-        # Re-exec this module as a detached process; it re-reads the same
-        # environment (and therefore the same configuration, CA bundle
-        # included) as the app itself.
+        # Re-exec the job entry point as a detached process; it re-reads
+        # the same environment (and therefore the same configuration, CA
+        # bundle included) as the app itself. Invoked via -c rather than
+        # -m so runpy does not double-import the module.
         env = dict(os.environ)
         package_parent = os.path.dirname(
             os.path.dirname(os.path.abspath(__file__)))
         env["PYTHONPATH"] = package_parent + os.pathsep + env.get("PYTHONPATH", "")
         log = open(self.log_path(pair), "wb")
         try:
-            subprocess.Popen(
-                [sys.executable, "-m", "diff_browser.diffoscope",
+            proc = subprocess.Popen(
+                [sys.executable, "-c",
+                 "import sys; from diff_browser import diffoscope; "
+                 "diffoscope.main(sys.argv[1:])",
                  "--url1", url1, "--url2", url2],
                 stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                 start_new_session=True, env=env, cwd="/")
+            # The PID lets status() detect dead jobs via /proc (PIDs do
+            # not survive a container restart).
+            with open(self.marker_path(pair), "w") as f:
+                f.write(str(proc.pid))
         finally:
             log.close()
         return True

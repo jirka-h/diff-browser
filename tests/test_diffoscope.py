@@ -44,8 +44,9 @@ class StoreTest(unittest.TestCase):
         self.store.ensure_dir()
         pair = ds.pair_hash(U1, U2)
         marker = self.store.marker_path(pair)
+        # A live PID (ours): running.
         with open(marker, "w") as f:
-            f.write("")
+            f.write(str(os.getpid()))
         state, info = self.store.status(U1, U2)
         self.assertEqual(state, "running")
         self.assertLess(info, 60)
@@ -55,7 +56,21 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(state, "done")
         self.assertEqual(info, self.store.report_path(pair))
 
-    def test_stale_marker_is_cleared(self):
+    def test_dead_pid_marker_is_cleared(self):
+        # A marker whose process no longer exists (container restart,
+        # crash) must be cleared, not waited out.
+        self.store.ensure_dir()
+        pair = ds.pair_hash(U1, U2)
+        marker = self.store.marker_path(pair)
+        dead_pid = 4194303  # PID_MAX; nothing runs there.
+        with open(marker, "w") as f:
+            f.write(str(dead_pid))
+        old = time.time() - 120
+        os.utime(marker, (old, old))
+        self.assertEqual(self.store.status(U1, U2), ("idle", None))
+        self.assertFalse(os.path.exists(marker))
+
+    def test_stale_marker_without_pid_is_cleared(self):
         self.store.ensure_dir()
         pair = ds.pair_hash(U1, U2)
         marker = self.store.marker_path(pair)
@@ -71,10 +86,11 @@ class StoreTest(unittest.TestCase):
         self.store.ensure_dir()
         spawned = []
         import subprocess as subprocess_mod
+        import types
 
         def fake_popen(*args, **kwargs):
             spawned.append(args[0])
-            return object()
+            return types.SimpleNamespace(pid=4194303)
 
         real_popen = subprocess_mod.Popen
         subprocess_mod.Popen = fake_popen
@@ -84,9 +100,16 @@ class StoreTest(unittest.TestCase):
             # Second call loses the marker race: no exception, no new job.
             self.assertFalse(self.store.start(U1, U2))
             self.assertEqual(len(spawned), 1)
+            # The marker records the spawned PID.
+            with open(self.store.marker_path(ds.pair_hash(U1, U2))) as f:
+                self.assertEqual(f.read(), "4194303")
+            # The recorded pid is dead: status recovers to idle.
+            marker = self.store.marker_path(ds.pair_hash(U1, U2))
+            old = time.time() - 120
+            os.utime(marker, (old, old))
+            self.assertEqual(self.store.status(U1, U2), ("idle", None))
         finally:
             subprocess_mod.Popen = real_popen
-        os.unlink(self.store.marker_path(ds.pair_hash(U1, U2)))
 
     def test_available(self):
         self.assertFalse(ds.available(
