@@ -531,10 +531,17 @@
     document.getElementById("target-root-btn").onclick = () => {
       loadList("target", "", "target-list", "target-path", false);
     };
+    // The sync buttons copy one panel's path to the other; the sort mode
+    // comes along, so both panels list the same directory in the same
+    // order and their rows line up for visual comparison.
     document.getElementById("sync-base-btn").onclick = () => {
+      SORT.base = { key: SORT.target.key, dir: SORT.target.dir };
+      updateSortHeaders("base");
       loadList("base", currentTargetPath, "base-list", "base-path", true);
     };
     document.getElementById("sync-target-btn").onclick = () => {
+      SORT.target = { key: SORT.base.key, dir: SORT.base.dir };
+      updateSortHeaders("target");
       loadList("target", currentBasePath, "target-list", "target-path", false);
     };
     // History navigation
