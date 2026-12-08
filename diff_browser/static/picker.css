@@ -63,6 +63,7 @@ body { font-family: sans-serif; margin: 0.5em 1.2em 1.2em; max-width: 100%; text
     .picker { text-align: left; }
     #compare-btn { width: 50%; max-width: 600px; padding: 0.5em 1em; font-size: 1em; margin-top: 0.6em; }
     #copylink-btn { padding: 0.5em 1em; font-size: 1em; margin-left: 0.5em; margin-top: 0.6em; background-color: #e8f0fe; }
+    #rich-compare-btn { padding: 0.5em 1em; font-size: 1em; margin-left: 0.5em; margin-top: 0.6em; background-color: #e8f0fe; }
     #shortlink-btn { padding: 0.5em 1em; font-size: 1em; margin-left: 0.5em; margin-top: 0.6em; background-color: #e8f0fe; }
     .path-display {
       font-size: 0.8em;

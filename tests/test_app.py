@@ -109,6 +109,9 @@ class _Raw(object):
         self._pos += len(chunk)
         return chunk
 
+    def close(self):
+        pass
+
 
 class AppTestBase(unittest.TestCase):
     def setUp(self):
@@ -256,9 +259,12 @@ class DiffRouteTest(AppTestBase):
 
 class MiscRoutesTest(AppTestBase):
     def test_health(self):
-        app = diff_browser.create_app(make_config())
+        app = diff_browser.create_app(make_config(
+            DIFF_BROWSER_DIFFOSCOPE_PATH="/nonexistent/tool"))
         resp = app.test_client().get("/health")
-        self.assertEqual(resp.get_json(), {"status": "ok", "tree_configured": True})
+        self.assertEqual(resp.get_json(),
+                         {"status": "ok", "tree_configured": True,
+                          "diffoscope": False})
 
     def test_shorten_unconfigured(self):
         app = diff_browser.create_app(make_config())
@@ -267,10 +273,12 @@ class MiscRoutesTest(AppTestBase):
 
     def test_picker_bootstrap(self):
         app = diff_browser.create_app(make_config(
-            DIFF_BROWSER_SHORTENER_URL="https://short.example.com/new"))
+            DIFF_BROWSER_SHORTENER_URL="https://short.example.com/new",
+            DIFF_BROWSER_DIFFOSCOPE_PATH="/nonexistent/tool"))
         resp = app.test_client().get("/?base=/a/&target=/b/")
         html = resp.data.decode()
         self.assertIn('"shortenerEnabled": true', html)
+        self.assertIn('"diffoscopeAvailable": false', html)
         self.assertIn('"baseUrl": "https://tree.example.com/results/"', html)
         self.assertIn("static/picker.js", html)
 

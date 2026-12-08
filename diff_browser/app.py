@@ -34,8 +34,10 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_file,
 )
 
+from . import diffoscope as diffoscope_mod
 from . import shortener as shortener_mod
 from .config import Config
 from .diffing import make_side_by_side
@@ -86,6 +88,7 @@ def index():
         "externalDiffUrl": cfg.external_diff_url,
         "shortenerEnabled": cfg.shortener_enabled,
         "viewProxyEnabled": cfg.view_proxy_enabled,
+        "diffoscopeAvailable": diffoscope_mod.available(cfg),
     })
 
 
@@ -283,6 +286,51 @@ def _view_gz(resp, inner_name, cfg, url):
     return Response(data, content_type=content_type, headers=headers)
 
 
+@views.route("/diffoscope")
+def diffoscope_compare():
+    """Rich comparison via diffoscope, as a background job.
+
+    Serves the cached report when it exists, starts a detached job when
+    none does, and answers with a self-refreshing waiting page while one
+    runs (archive pairs take minutes; see diff_browser.diffoscope)."""
+    cfg = _config()
+    url1 = request.args.get("url1", "")
+    url2 = request.args.get("url2", "")
+    if not url1 or not url2:
+        return render_template("error.html", title="Diffoscope",
+                               message="Missing 'url1' or 'url2' parameter."), 400
+    if not cfg.tree_configured:
+        return render_template("error.html", title="Diffoscope",
+                               message="No results tree configured "
+                                       "(set DIFF_BROWSER_TREE_URL)."), 503
+    if not (is_under_tree(url1, cfg.tree_url) and is_under_tree(url2, cfg.tree_url)):
+        return render_template("error.html", title="Diffoscope",
+                               message="URL is not under the configured "
+                                       "results tree."), 400
+    if not diffoscope_mod.available(cfg):
+        return render_template(
+            "error.html", title="Diffoscope",
+            message="diffoscope is not available on this server "
+                    "(set DIFF_BROWSER_DIFFOSCOPE_PATH or build the image "
+                    "with WITH_DIFFOSCOPE=1)."), 503
+    store = diffoscope_mod.DiffoscopeStore(cfg)
+    state, info = store.status(url1, url2)
+    if state == "done":
+        response = send_file(info, mimetype="text/html")
+        # Reports are static, self-contained HTML (measured: no scripts,
+        # no external resources); sandbox them like /view does for inline
+        # HTML so tree-derived content cannot script under this origin.
+        response.headers["Content-Security-Policy"] = "sandbox"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "private, max-age=300"
+        return response
+    store.start(url1, url2)
+    current_app.logger.info("diffoscope job %s for %s / %s",
+                            "running" if state == "running" else "started",
+                            url1, url2)
+    return render_template("diffoscope_waiting.html", url1=url1, url2=url2), 202
+
+
 @views.route("/image-compare")
 def image_compare():
     cfg = _config()
@@ -322,7 +370,8 @@ def shorten():
 @views.route("/health")
 def health():
     cfg = _config()
-    return jsonify({"status": "ok", "tree_configured": cfg.tree_configured})
+    return jsonify({"status": "ok", "tree_configured": cfg.tree_configured,
+                    "diffoscope": diffoscope_mod.available(cfg)})
 
 
 def create_app(config=None):

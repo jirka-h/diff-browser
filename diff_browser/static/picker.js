@@ -723,8 +723,19 @@
         window.open(url, '_blank');
         return;
       }
+      // Archives and other containers have no useful text diff: when the
+      // rich comparison is available, it takes over for them.
+      if (richCompareAvailable && archivePattern.test(baseSelection) && archivePattern.test(targetSelection)) {
+        window.open(richCompareUrl(), '_blank');
+        return;
+      }
       // The compare backend is configuration: the built-in /diff endpoint
-      // on this app, or an external diff web service handed the two URLs.
+      // on this app, an external diff web service handed the two URLs, or
+      // diffoscope for everything when selected and available.
+      if (DIFF_BROWSER.diffBackend === "diffoscope" && richCompareAvailable) {
+        window.open(richCompareUrl(), '_blank');
+        return;
+      }
       let diffUrl;
       if (DIFF_BROWSER.diffBackend === "external" && DIFF_BROWSER.externalDiffUrl) {
         diffUrl = DIFF_BROWSER.externalDiffUrl + "?url1=" + encodeURIComponent(baseSelection) +
@@ -735,6 +746,29 @@
       }
       window.location.href = diffUrl;
     };
+
+    // --- Rich comparison (diffoscope) ------------------------------------
+    // In-depth comparison of files, archives and images, run as a
+    // background job by the server; the button only exists when the
+    // server reports diffoscope as available.
+    const richCompareAvailable = Boolean(DIFF_BROWSER.diffoscopeAvailable);
+    const archivePattern = /\.(tar(\.(gz|bz2|xz|zst))?|tgz|txz|zip|xz|rpm|iso|squashfs)$/i;
+    function richCompareUrl() {
+      return `${urlBasePath}/diffoscope?url1=` + encodeURIComponent(baseSelection) +
+             "&url2=" + encodeURIComponent(targetSelection);
+    }
+    const richCompareBtn = document.getElementById("rich-compare-btn");
+    if (richCompareAvailable) {
+      richCompareBtn.onclick = () => {
+        if (!baseSelection || !targetSelection) {
+          alert("Please select both Base and Target files.");
+          return;
+        }
+        window.open(richCompareUrl(), '_blank');
+      };
+    } else {
+      richCompareBtn.style.display = "none";
+    }
 
     // --- Link copies: rich text on left click, plain URL on right click ------
     // Left click writes a text/html clipboard flavor (<a href="URL">Name</a>)

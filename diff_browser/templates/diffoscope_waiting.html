@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Diffoscope comparison running - Test Results Comparator</title>
+  <meta http-equiv="refresh" content="5" />
+  <link rel="stylesheet" href="static/diff.css" />
+</head>
+<body>
+<header>
+  <h1>Diffoscope comparison running</h1>
+</header>
+<main>
+  <p class="notice">The rich comparison is running in the background. Plain
+  files usually take seconds; archive pairs (for example two
+  RawData.tar.xz) can take several minutes on the first run. This page
+  refreshes every 5 seconds and the report appears here when it is
+  ready. Finished reports are cached, so comparing the same pair again
+  is instant.</p>
+  <div class="urls">
+    <div class="field"><label>Base</label><a href="{{ url1 }}" title="{{ url1 }}">{{ url1 }}</a></div>
+    <div class="field"><label>Target</label><a href="{{ url2 }}" title="{{ url2 }}">{{ url2 }}</a></div>
+  </div>
+</main>
+</body>
+</html>

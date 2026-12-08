@@ -17,6 +17,11 @@ trees, useful for any tree of report/log directories.
   subdirectory does not exist on the other side.
 - **Built-in text diff** (stdlib difflib, side by side) as the default
   Compare action, with an optional external diff service backend.
+- **Rich comparison via diffoscope** (optional): in-depth comparison of
+  archives, images and compressed files. Large pairs (two
+  `RawData.tar.xz`) run as a background job with a self-refreshing
+  waiting page; finished reports are cached. Selecting two archives and
+  hitting Compare routes to it automatically.
 - **Image comparison**: side-by-side, vertical, or overlay layout with
   opacity, scale and drag alignment.
 - **Content-normalization proxy** (`/view`): logs render as plain text,

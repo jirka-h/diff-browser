@@ -1,0 +1,230 @@
+# -*- coding: utf-8 -*-
+"""Optional diffoscope integration: rich comparison as a background job.
+
+diffoscope (GPL-3.0+, invoked strictly as a subprocess: no code linkage)
+compares files, archives and directories in depth and emits a
+self-contained HTML report. This module runs it on a pair of tree files
+and caches the report under the cache directory, keyed by the pair.
+
+Runtime reality, measured on the deployment host with diffoscope 297:
+plain logs compare in about a second and PNG plots in a few seconds, but
+the worst case in our trees, two RawData.tar.xz archives (~4k members
+each), runs for more than ten minutes. A synchronous request is not
+viable; instead a detached job does the work, with the filesystem as the
+coordination point across gunicorn workers:
+
+    <cache>/diffoscope/<pair-hash>.html      finished report (atomic)
+    <cache>/diffoscope/<pair-hash>.running   marker while a job is alive
+    <cache>/diffoscope/<pair-hash>.log       job output for debugging
+
+The endpoint serves the finished report, starts a job when none exists,
+and answers with a polling page while one runs. Failures and timeouts
+are written into the report slot as small error pages so polling always
+terminates.
+"""
+import argparse
+import glob
+import hashlib
+import html
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+from .fetch import TreeFetchError, fetch_tree_response
+
+# Keep the cache bounded; each report is tens to hundreds of kilobytes.
+MAX_CACHED_REPORTS = 200
+
+_ERROR_TEMPLATE = (
+    "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+    "<title>diffoscope: comparison failed</title></head>"
+    "<body style=\"font-family: sans-serif; margin: 2em;\">"
+    "<h1>Diffoscope comparison failed</h1><p>%s</p></body></html>")
+
+
+def available(config):
+    """True when the diffoscope binary is installed."""
+    return shutil.which(config.diffoscope_path) is not None
+
+
+def pair_hash(url1, url2):
+    """Cache key for an ordered pair of URLs."""
+    return hashlib.sha256((url1 + "\n" + url2).encode("utf-8")).hexdigest()
+
+
+class DiffoscopeStore(object):
+    """Filesystem layout and state machine for one deployment's cache."""
+
+    def __init__(self, config):
+        self.config = config
+        self.dir = os.path.join(config.cache_dir, "diffoscope")
+
+    def report_path(self, pair):
+        return os.path.join(self.dir, pair + ".html")
+
+    def marker_path(self, pair):
+        return os.path.join(self.dir, pair + ".running")
+
+    def log_path(self, pair):
+        return os.path.join(self.dir, pair + ".log")
+
+    def ensure_dir(self):
+        os.makedirs(self.dir, exist_ok=True)
+
+    def status(self, url1, url2):
+        """('done', report_path), ('running', marker_age_seconds) or
+        ('idle', None). A marker older than twice the timeout is a dead
+        job (crash, restart); it is cleared so the next request restarts
+        the comparison."""
+        pair = pair_hash(url1, url2)
+        report = self.report_path(pair)
+        if os.path.exists(report):
+            return "done", report
+        marker = self.marker_path(pair)
+        if os.path.exists(marker):
+            age = time.time() - os.path.getmtime(marker)
+            if age > 2 * (self.config.diffoscope_timeout + 60):
+                try:
+                    os.unlink(marker)
+                except OSError:
+                    pass
+                return "idle", None
+            return "running", age
+        return "idle", None
+
+    def start(self, url1, url2):
+        """Start a detached job for the pair. True when this call created
+        the marker (and spawned the job); False when a report already
+        exists, a job is already running, or another worker won the
+        marker race."""
+        self.ensure_dir()
+        pair = pair_hash(url1, url2)
+        if os.path.exists(self.report_path(pair)):
+            return False
+        try:
+            fd = os.open(self.marker_path(pair),
+                         os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            os.close(fd)
+        except FileExistsError:
+            return False
+        # Re-exec this module as a detached process; it re-reads the same
+        # environment (and therefore the same configuration, CA bundle
+        # included) as the app itself.
+        env = dict(os.environ)
+        package_parent = os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__)))
+        env["PYTHONPATH"] = package_parent + os.pathsep + env.get("PYTHONPATH", "")
+        log = open(self.log_path(pair), "wb")
+        try:
+            subprocess.Popen(
+                [sys.executable, "-m", "diff_browser.diffoscope",
+                 "--url1", url1, "--url2", url2],
+                stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+                start_new_session=True, env=env, cwd="/")
+        finally:
+            log.close()
+        return True
+
+    def evict_old_reports(self):
+        """Bound the cache: keep the newest MAX_CACHED_REPORTS reports."""
+        reports = sorted(glob.glob(os.path.join(self.dir, "*.html")),
+                         key=os.path.getmtime)
+        for stale in reports[:-MAX_CACHED_REPORTS]:
+            for path in (stale, stale[:-len(".html")] + ".log"):
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+
+
+def _write_error_report(path, message):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(_ERROR_TEMPLATE % html.escape(message))
+
+
+def _download(url, config, store, pair, side):
+    """Fetch one input file into the cache dir, enforcing the proxy byte
+    cap on the body actually read."""
+    dest = os.path.join(store.dir, "%s.input%d" % (pair, side))
+    resp = fetch_tree_response(url, config, max_bytes=config.view_max_bytes)
+    try:
+        read = 0
+        with open(dest, "wb") as f:
+            for chunk in resp.iter_content(chunk_size=64 * 1024):
+                f.write(chunk)
+                read += len(chunk)
+                if read > config.view_max_bytes:
+                    raise TreeFetchError(
+                        "File exceeds the %d byte limit: %s"
+                        % (config.view_max_bytes, url), 413)
+    finally:
+        resp.close()
+    return dest
+
+
+def run_pair(url1, url2, config):
+    """The job body: download both inputs, run diffoscope, publish the
+    report atomically and clear the marker. Failures become error
+    reports so that polling terminates."""
+    store = DiffoscopeStore(config)
+    pair = pair_hash(url1, url2)
+    store.ensure_dir()
+    report = store.report_path(pair)
+    partial = report + ".part"
+    inputs = []
+    try:
+        inputs.append(_download(url1, config, store, pair, 1))
+        inputs.append(_download(url2, config, store, pair, 2))
+        try:
+            proc = subprocess.run(
+                [config.diffoscope_path, inputs[0], inputs[1],
+                 "--html", partial],
+                timeout=config.diffoscope_timeout,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            outcome = proc.returncode
+            output = proc.stdout.decode("utf-8", errors="replace")
+        except subprocess.TimeoutExpired:
+            _write_error_report(partial,
+                                "diffoscope timed out after %d seconds."
+                                % config.diffoscope_timeout)
+            outcome, output = 0, ""
+        # diffoscope exits 0 for identical inputs, 1 for differences
+        # found; anything else is a failure.
+        if outcome not in (0, 1):
+            _write_error_report(
+                partial,
+                "diffoscope exited with status %d. Last output: %s"
+                % (outcome, output.strip()[-500:] or "(none)"))
+        if os.path.exists(partial) and os.path.getsize(partial) > 0:
+            os.replace(partial, report)
+        else:
+            _write_error_report(report, "diffoscope produced no report.")
+        store.evict_old_reports()
+    except TreeFetchError as e:
+        _write_error_report(report, "Could not fetch the inputs: %s" % e)
+    finally:
+        for path in inputs + [partial]:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        try:
+            os.unlink(store.marker_path(pair))
+        except OSError:
+            pass
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Run one diffoscope comparison as a background job.")
+    parser.add_argument("--url1", required=True)
+    parser.add_argument("--url2", required=True)
+    args = parser.parse_args(argv)
+    from .config import Config
+    run_pair(args.url1, args.url2, Config())
+
+
+if __name__ == "__main__":
+    main()
