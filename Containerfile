@@ -15,11 +15,17 @@ FROM python:3.12-slim
 ARG WITH_DIFFOSCOPE=0
 RUN if [ "$WITH_DIFFOSCOPE" = "1" ]; then \
         apt-get update \
-        # The decompressors are not Recommends of the diffoscope package
-        # but are required for archive comparisons (tar.xz is the layout
-        # of our result trees).
+        # None of these are pulled in by the diffoscope package itself
+        # (its Recommends do not cover the comparators' tools), and the
+        # slim base lacks them: decompressors for archive comparisons
+        # (tar.xz is the layout of our result trees), xxd/sng so the hex
+        # and PNG comparators do not fall back to worse output, binutils
+        # for ELF, poppler-utils for PDF text, bsdtar for zip-style
+        # archives. Deliberately skipped as heavy and irrelevant for
+        # result trees: imagemagick, ffmpeg, llvm, radare2.
         && apt-get install -y --no-install-recommends \
                diffoscope xz-utils bzip2 zstd file unzip \
+               xxd sng binutils poppler-utils libarchive-tools \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
