@@ -94,16 +94,16 @@ class Config(object):
         # 40 MB report ceiling still bounds pathological input.
         self.diffoscope_max_block_lines = _int(
             env.get("DIFF_BROWSER_DIFFOSCOPE_MAX_BLOCK_LINES"), 0)
-        # Glob patterns of archive members to exclude from diffoscope
-        # comparisons, comma-separated. Result trees embed huge sysfs
-        # snapshot archives (e.g. RawData/Config/sys/devices.tar.xz with
-        # ~65k members) whose recursive comparison dominates the runtime;
-        # excluding them makes archive pairs finish in minutes instead of
-        # hours. Excluded members are still listed in the report, marked
-        # as excluded. Empty by default: compare everything.
-        self.diffoscope_excludes = [
-            p.strip() for p in (env.get("DIFF_BROWSER_DIFFOSCOPE_EXCLUDE") or "").split(",")
-            if p.strip()]
+        # Lines saved per diff block when comparing two whole archives
+        # (passed as --max-diff-block-lines-saved, together with
+        # --max-container-depth 1). Measured on real result trees: wide
+        # per-CPU logs inside RawData.tar.xz cost ~50 s per member in
+        # character-level highlighting at the default; 20 saved lines
+        # brings that to ~1 s while nested snapshot archives are compared
+        # as opaque files instead of being unpacked (~65k members each).
+        # Single-file pairs are unaffected and keep the full detail.
+        self.diffoscope_archive_saved_lines = _int(
+            env.get("DIFF_BROWSER_DIFFOSCOPE_ARCHIVE_SAVED_LINES"), 20)
 
         # Server-side cache for derived content (diffoscope reports,
         # archive indexes). Defaults to a per-instance directory under the

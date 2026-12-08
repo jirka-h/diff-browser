@@ -27,6 +27,7 @@ import glob
 import hashlib
 import html
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,16 @@ _PAGE_TEMPLATE = (
 def available(config):
     """True when the diffoscope binary is installed."""
     return shutil.which(config.diffoscope_path) is not None
+
+
+# Same set the picker routes to the rich comparison automatically.
+ARCHIVE_RE = re.compile(
+    r'\.(tar(\.(gz|bz2|xz|zst))?|tgz|txz|zip|xz|rpm|iso|squashfs)$', re.IGNORECASE)
+
+
+def is_archive_pair(url1, url2):
+    """True when both inputs are archives or other containers."""
+    return bool(ARCHIVE_RE.search(url1) and ARCHIVE_RE.search(url2))
 
 
 def pair_hash(url1, url2):
@@ -228,11 +239,22 @@ def run_pair(url1, url2, config):
                     str(config.diffoscope_max_block_lines),
                     "--max-page-diff-block-lines",
                     str(config.diffoscope_max_block_lines)]
-        # Deployments can exclude archive members (glob patterns); result
-        # trees embed sysfs snapshot archives whose recursive comparison
-        # dominates the runtime.
-        for pattern in config.diffoscope_excludes:
-            cmd += ["--exclude", pattern]
+        if is_archive_pair(url1, url2):
+            # Whole-archive comparisons need different economics than
+            # single-file pairs, measured on real result trees
+            # (RawData.tar.xz, ~3.2k members each):
+            # - Nested snapshot archives (sys/devices.tar.xz with ~65k
+            #   members) explode the runtime; one level of container
+            #   recursion compares them as opaque files instead.
+            # - Wide per-CPU logs (mpstat on a 288-CPU machine) cost
+            #   ~50 s per member in character-level highlighting; capping
+            #   the lines saved per diff block brings that to ~1 s.
+            # --exclude cannot do this: it filters container member
+            # lists, not the directory walk that extracted tar archives
+            # are compared through.
+            cmd += ["--max-container-depth", "1",
+                    "--max-diff-block-lines-saved",
+                    str(config.diffoscope_archive_saved_lines)]
         try:
             proc = subprocess.run(
                 cmd, cwd=scratch, timeout=config.diffoscope_timeout,

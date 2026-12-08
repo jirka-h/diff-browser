@@ -89,7 +89,7 @@ file in the working directory (see [`.env.example`](.env.example)).
 | `DIFF_BROWSER_DIFFOSCOPE_PATH` | `diffoscope` | diffoscope binary |
 | `DIFF_BROWSER_DIFFOSCOPE_TIMEOUT` | `1800` | Seconds for one diffoscope job |
 | `DIFF_BROWSER_DIFFOSCOPE_MAX_BLOCK_LINES` | `0` | Lines per diff block in reports (0 = diffoscope's default 1024, which elides large blocks) |
-| `DIFF_BROWSER_DIFFOSCOPE_EXCLUDE` | unset | Comma-separated member globs to exclude (e.g. huge sysfs snapshot archives embedded in result trees) |
+| `DIFF_BROWSER_DIFFOSCOPE_ARCHIVE_SAVED_LINES` | `20` | Lines saved per diff block for whole-archive comparisons (with `--max-container-depth 1`); keeps archive pairs minutes instead of hours |
 
 ## Deployment
 

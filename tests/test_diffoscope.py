@@ -219,18 +219,28 @@ class RunPairTest(AppTestBase):
         self.assertIn("--max-diff-block-lines 500", content)
         self.assertIn("--max-page-diff-block-lines 500", content)
 
-    def test_exclude_patterns_are_passed(self):
-        # The exclusion knob must reach the diffoscope command line.
-        self._register_inputs()
+    def test_archive_pairs_get_depth_and_saved_lines_flags(self):
+        # Whole-archive comparisons cap container recursion and saved
+        # diff lines; single-file pairs must not be affected.
+        for url in (TREE + "a/RawData.tar.xz", TREE + "b/RawData.tar.xz"):
+            self.adapter.register(url, b"archive bytes",
+                                  content_type="application/x-xz")
         cfg = self._config(self.args_stub)
-        cfg.diffoscope_excludes = ["RawData/Config/sys/devices.tar.xz",
-                                   "RawData/Config/topology-archive.tar.bz2"]
-        ds.run_pair(U1, U2, cfg)
+        cfg.diffoscope_archive_saved_lines = 20
+        ds.run_pair(TREE + "a/RawData.tar.xz", TREE + "b/RawData.tar.xz", cfg)
         store = ds.DiffoscopeStore(cfg)
+        pair = ds.pair_hash(TREE + "a/RawData.tar.xz", TREE + "b/RawData.tar.xz")
+        with open(store.report_path(pair)) as f:
+            content = f.read()
+        self.assertIn("--max-container-depth 1", content)
+        self.assertIn("--max-diff-block-lines-saved 20", content)
+        # Single-file pair: no archive flags.
+        self._register_inputs()
+        ds.run_pair(U1, U2, cfg)
         with open(store.report_path(ds.pair_hash(U1, U2))) as f:
             content = f.read()
-        self.assertIn("--exclude RawData/Config/sys/devices.tar.xz", content)
-        self.assertIn("--exclude RawData/Config/topology-archive.tar.bz2", content)
+        self.assertNotIn("--max-container-depth", content)
+        self.assertNotIn("--max-diff-block-lines-saved", content)
 
 
 class DiffoscopeRouteTest(AppTestBase):
