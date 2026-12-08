@@ -29,25 +29,28 @@ RUN if [ "$WITH_DIFFOSCOPE" = "1" ]; then \
                diffoscope xz-utils bzip2 zstd file unzip \
                xxd sng imagemagick binutils poppler-utils libarchive-tools \
                llvm \
-        && rm -rf /var/lib/apt/lists/* \
-        # diffoscope (Debian 297 and PyPI 341 alike) crashes in linediff()
-        # when the character-level Wagner-Fischer diff returns no
-        # operations, which happens for lines that are identical after
-        # common-prefix/suffix stripping: zip(*[]) unpacks nothing and the
-        # ValueError kills the whole comparison (observed on a Schbench
-        # RawData.tar.xz pair). Guard the empty case: identical lines
-        # render without highlights, as they should.
-        && python3 - <<'PATCH'
-path = "/usr/lib/python3/dist-packages/diffoscope/diff.py"
-src = open(path).read()
-old = "    l1, l2 = zip(*linediff_simplify(linediff_wagnerfischer(s, t)))"
-new = ("    _ops = linediff_simplify(linediff_wagnerfischer(s, t))\n"
-       "    l1, l2 = zip(*_ops) if _ops else ((), ())")
-assert src.count(old) == 1, "linediff patch anchor not found"
-open(path, "w").write(src.replace(old, new))
-print("diff.py patched")
-PATCH
+        && rm -rf /var/lib/apt/lists/*; \
     fi
+
+# diffoscope (Debian 297 and PyPI 341 alike) crashes in linediff() when
+# the character-level Wagner-Fischer diff returns no operations, which
+# happens for lines that are identical after common-prefix/suffix
+# stripping: zip(*[]) unpacks nothing and the ValueError kills the whole
+# comparison (observed on a Schbench RawData.tar.xz pair). Guard the
+# empty case: identical lines render without highlights, as they should.
+# No-op when diffoscope is not installed (WITH_DIFFOSCOPE=0).
+RUN python3 - <<'PATCH'
+import os
+path = "/usr/lib/python3/dist-packages/diffoscope/diff.py"
+if os.path.exists(path):
+    src = open(path).read()
+    old = "    l1, l2 = zip(*linediff_simplify(linediff_wagnerfischer(s, t)))"
+    new = ("    _ops = linediff_simplify(linediff_wagnerfischer(s, t))\n"
+           "    l1, l2 = zip(*_ops) if _ops else ((), ())")
+    assert src.count(old) == 1, "linediff patch anchor not found"
+    open(path, "w").write(src.replace(old, new))
+    print("diff.py patched")
+PATCH
 
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
