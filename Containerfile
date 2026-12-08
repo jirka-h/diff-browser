@@ -15,7 +15,11 @@ FROM python:3.12-slim
 ARG WITH_DIFFOSCOPE=0
 RUN if [ "$WITH_DIFFOSCOPE" = "1" ]; then \
         apt-get update \
-        && apt-get install -y --no-install-recommends diffoscope \
+        # The decompressors are not Recommends of the diffoscope package
+        # but are required for archive comparisons (tar.xz is the layout
+        # of our result trees).
+        && apt-get install -y --no-install-recommends \
+               diffoscope xz-utils bzip2 zstd file unzip \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
