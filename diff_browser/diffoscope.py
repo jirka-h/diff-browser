@@ -228,6 +228,11 @@ def run_pair(url1, url2, config):
                     str(config.diffoscope_max_block_lines),
                     "--max-page-diff-block-lines",
                     str(config.diffoscope_max_block_lines)]
+        # Deployments can exclude archive members (glob patterns); result
+        # trees embed sysfs snapshot archives whose recursive comparison
+        # dominates the runtime.
+        for pattern in config.diffoscope_excludes:
+            cmd += ["--exclude", pattern]
         try:
             proc = subprocess.run(
                 cmd, cwd=scratch, timeout=config.diffoscope_timeout,

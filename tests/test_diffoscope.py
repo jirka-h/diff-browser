@@ -219,6 +219,19 @@ class RunPairTest(AppTestBase):
         self.assertIn("--max-diff-block-lines 500", content)
         self.assertIn("--max-page-diff-block-lines 500", content)
 
+    def test_exclude_patterns_are_passed(self):
+        # The exclusion knob must reach the diffoscope command line.
+        self._register_inputs()
+        cfg = self._config(self.args_stub)
+        cfg.diffoscope_excludes = ["RawData/Config/sys/devices.tar.xz",
+                                   "RawData/Config/topology-archive.tar.bz2"]
+        ds.run_pair(U1, U2, cfg)
+        store = ds.DiffoscopeStore(cfg)
+        with open(store.report_path(ds.pair_hash(U1, U2))) as f:
+            content = f.read()
+        self.assertIn("--exclude RawData/Config/sys/devices.tar.xz", content)
+        self.assertIn("--exclude RawData/Config/topology-archive.tar.bz2", content)
+
 
 class DiffoscopeRouteTest(AppTestBase):
     def setUp(self):
