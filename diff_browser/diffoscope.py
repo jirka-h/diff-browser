@@ -31,17 +31,18 @@ import shutil
 import subprocess
 import sys
 import time
+from urllib.parse import urlparse
 
 from .fetch import TreeFetchError, fetch_tree_response
 
 # Keep the cache bounded; each report is tens to hundreds of kilobytes.
 MAX_CACHED_REPORTS = 200
 
-_ERROR_TEMPLATE = (
+_PAGE_TEMPLATE = (
     "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-    "<title>diffoscope: comparison failed</title></head>"
+    "<title>diffoscope</title></head>"
     "<body style=\"font-family: sans-serif; margin: 2em;\">"
-    "<h1>Diffoscope comparison failed</h1><p>%s</p></body></html>")
+    "<h1>%s</h1><p>%s</p></body></html>")
 
 
 def available(config):
@@ -163,15 +164,25 @@ class DiffoscopeStore(object):
                     pass
 
 
-def _write_error_report(path, message):
+def _write_page(path, title, message):
     with open(path, "w", encoding="utf-8") as f:
-        f.write(_ERROR_TEMPLATE % html.escape(message))
+        f.write(_PAGE_TEMPLATE % (html.escape(title), html.escape(message)))
 
 
-def _download(url, config, store, pair, side):
-    """Fetch one input file into the cache dir, enforcing the proxy byte
-    cap on the body actually read."""
-    dest = os.path.join(store.dir, "%s.input%d" % (pair, side))
+def _safe_name(url):
+    """Basename of the URL's path, sanitized; the diffoscope report
+    header shows the paths it was given, so inputs are named after the
+    real files."""
+    name = os.path.basename(urlparse(url).path) or "file"
+    name = "".join(c if c.isalnum() or c in "._-" else "_" for c in name)
+    return name[:120] or "file"
+
+
+def _download(url, config, dest_dir):
+    """Fetch one input file into dest_dir under its real name, enforcing
+    the proxy byte cap on the body actually read."""
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = os.path.join(dest_dir, _safe_name(url))
     resp = fetch_tree_response(url, config, max_bytes=config.view_max_bytes)
     try:
         read = 0
@@ -190,50 +201,67 @@ def _download(url, config, store, pair, side):
 
 def run_pair(url1, url2, config):
     """The job body: download both inputs, run diffoscope, publish the
-    report atomically and clear the marker. Failures become error
-    reports so that polling terminates."""
+    report atomically and clear the marker. Failures, timeouts and
+    identical inputs become small notice pages so that polling always
+    terminates."""
     store = DiffoscopeStore(config)
     pair = pair_hash(url1, url2)
     store.ensure_dir()
     report = store.report_path(pair)
     partial = report + ".part"
-    inputs = []
+    # Inputs land in a per-pair scratch dir, split into a/ and b/ and
+    # named after the real files; diffoscope runs with that dir as its
+    # working directory and relative paths, so its report header shows
+    # "a/<name> vs b/<name>" instead of internal cache paths.
+    scratch = os.path.join(store.dir, "tmp", pair)
     try:
-        inputs.append(_download(url1, config, store, pair, 1))
-        inputs.append(_download(url2, config, store, pair, 2))
+        _download(url1, config, os.path.join(scratch, "a"))
+        _download(url2, config, os.path.join(scratch, "b"))
+        rel1 = os.path.join("a", _safe_name(url1))
+        rel2 = os.path.join("b", _safe_name(url2))
         try:
             proc = subprocess.run(
-                [config.diffoscope_path, inputs[0], inputs[1],
-                 "--html", partial],
-                timeout=config.diffoscope_timeout,
+                [config.diffoscope_path, rel1, rel2, "--html", partial],
+                cwd=scratch, timeout=config.diffoscope_timeout,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             outcome = proc.returncode
             output = proc.stdout.decode("utf-8", errors="replace")
         except subprocess.TimeoutExpired:
-            _write_error_report(partial,
-                                "diffoscope timed out after %d seconds."
-                                % config.diffoscope_timeout)
+            _write_page(partial, "Diffoscope comparison timed out",
+                        "diffoscope timed out after %d seconds."
+                        % config.diffoscope_timeout)
             outcome, output = 0, ""
         # diffoscope exits 0 for identical inputs, 1 for differences
         # found; anything else is a failure.
         if outcome not in (0, 1):
-            _write_error_report(
-                partial,
+            _write_page(
+                partial, "Diffoscope comparison failed",
                 "diffoscope exited with status %d. Last output: %s"
                 % (outcome, output.strip()[-500:] or "(none)"))
         if os.path.exists(partial) and os.path.getsize(partial) > 0:
             os.replace(partial, report)
+        elif outcome == 0:
+            # diffoscope writes no report when the inputs are identical.
+            _write_page(report, "Diffoscope comparison",
+                        "The two files are identical; diffoscope found "
+                        "no differences.")
         else:
-            _write_error_report(report, "diffoscope produced no report.")
+            _write_page(report, "Diffoscope comparison failed",
+                        "diffoscope produced no report.")
         store.evict_old_reports()
     except TreeFetchError as e:
-        _write_error_report(report, "Could not fetch the inputs: %s" % e)
+        _write_page(report, "Diffoscope comparison failed",
+                    "Could not fetch the inputs: %s" % e)
     finally:
-        for path in inputs + [partial]:
-            try:
-                os.unlink(path)
-            except OSError:
-                pass
+        shutil.rmtree(scratch, ignore_errors=True)
+        try:
+            os.rmdir(os.path.join(store.dir, "tmp"))
+        except OSError:
+            pass
+        try:
+            os.unlink(partial)
+        except OSError:
+            pass
         try:
             os.unlink(store.marker_path(pair))
         except OSError:

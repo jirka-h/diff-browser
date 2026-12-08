@@ -132,6 +132,8 @@ class RunPairTest(AppTestBase):
             "#!/bin/sh\necho boom\nexit 3\n")
         self.slow_stub = _write_script(
             os.path.join(bin_dir, "ds-slow"), "#!/bin/sh\nsleep 30\n")
+        self.identical_stub = _write_script(
+            os.path.join(bin_dir, "ds-identical"), "#!/bin/sh\nexit 0\n")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -188,6 +190,19 @@ class RunPairTest(AppTestBase):
         store = ds.DiffoscopeStore(cfg)
         with open(store.report_path(ds.pair_hash(U1, U2))) as f:
             self.assertIn("Could not fetch", f.read())
+
+    def test_identical_inputs_get_friendly_notice(self):
+        # diffoscope writes no report for identical inputs (exit 0, no
+        # output file); the job must say so instead of reporting failure.
+        self._register_inputs()
+        cfg = self._config(self.identical_stub)
+        ds.run_pair(U1, U2, cfg)
+        store = ds.DiffoscopeStore(cfg)
+        with open(store.report_path(ds.pair_hash(U1, U2))) as f:
+            content = f.read()
+        self.assertIn("identical", content)
+        self.assertNotIn("failed", content)
+        self.assertEqual(store.status(U1, U2)[0], "done")
 
 
 class DiffoscopeRouteTest(AppTestBase):
