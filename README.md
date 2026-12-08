@@ -87,7 +87,8 @@ file in the working directory (see [`.env.example`](.env.example)).
 | `DIFF_BROWSER_DIFF_MAX_LINES` | `10000` | Line cap for rendered diffs |
 | `DIFF_BROWSER_CACHE_DIR` | temp dir | Cache for derived content |
 | `DIFF_BROWSER_DIFFOSCOPE_PATH` | `diffoscope` | diffoscope binary |
-| `DIFF_BROWSER_DIFFOSCOPE_TIMEOUT` | `60` | Seconds for diffoscope runs |
+| `DIFF_BROWSER_DIFFOSCOPE_TIMEOUT` | `1800` | Seconds for one diffoscope job |
+| `DIFF_BROWSER_DIFFOSCOPE_MAX_BLOCK_LINES` | `0` | Lines per diff block in reports (0 = diffoscope's default 1024, which elides large blocks) |
 
 ## Deployment
 

@@ -88,6 +88,12 @@ class Config(object):
         # (jobs run detached; long timeouts do not block any request).
         self.diffoscope_path = env.get("DIFF_BROWSER_DIFFOSCOPE_PATH") or "diffoscope"
         self.diffoscope_timeout = _int(env.get("DIFF_BROWSER_DIFFOSCOPE_TIMEOUT"), 1800)
+        # Lines shown per diff block in reports. 0 keeps diffoscope's own
+        # default (1024), which elides large blocks with a "Max diff block
+        # lines reached" notice; raise it to show more of big diffs. The
+        # 40 MB report ceiling still bounds pathological input.
+        self.diffoscope_max_block_lines = _int(
+            env.get("DIFF_BROWSER_DIFFOSCOPE_MAX_BLOCK_LINES"), 0)
 
         # Server-side cache for derived content (diffoscope reports,
         # archive indexes). Defaults to a per-instance directory under the

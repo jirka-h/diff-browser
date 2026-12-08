@@ -134,6 +134,9 @@ class RunPairTest(AppTestBase):
             os.path.join(bin_dir, "ds-slow"), "#!/bin/sh\nsleep 30\n")
         self.identical_stub = _write_script(
             os.path.join(bin_dir, "ds-identical"), "#!/bin/sh\nexit 0\n")
+        self.args_stub = _write_script(
+            os.path.join(bin_dir, "ds-args"),
+            "#!/bin/sh\nprintf '<html>ARGS: %s</html>' \"$*\" > \"$4\"\nexit 1\n")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -203,6 +206,18 @@ class RunPairTest(AppTestBase):
         self.assertIn("identical", content)
         self.assertNotIn("failed", content)
         self.assertEqual(store.status(U1, U2)[0], "done")
+
+    def test_max_block_lines_flags_are_passed(self):
+        # The report-cap knob must reach the diffoscope command line.
+        self._register_inputs()
+        cfg = self._config(self.args_stub)
+        cfg.diffoscope_max_block_lines = 500
+        ds.run_pair(U1, U2, cfg)
+        store = ds.DiffoscopeStore(cfg)
+        with open(store.report_path(ds.pair_hash(U1, U2))) as f:
+            content = f.read()
+        self.assertIn("--max-diff-block-lines 500", content)
+        self.assertIn("--max-page-diff-block-lines 500", content)
 
 
 class DiffoscopeRouteTest(AppTestBase):

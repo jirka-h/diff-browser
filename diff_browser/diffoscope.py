@@ -219,10 +219,18 @@ def run_pair(url1, url2, config):
         _download(url2, config, os.path.join(scratch, "b"))
         rel1 = os.path.join("a", _safe_name(url1))
         rel2 = os.path.join("b", _safe_name(url2))
+        cmd = [config.diffoscope_path, rel1, rel2, "--html", partial]
+        if config.diffoscope_max_block_lines > 0:
+            # diffoscope's default (1024 lines per diff block) elides
+            # large blocks with a "Max diff block lines reached" notice;
+            # deployments can raise it to show more of big diffs.
+            cmd += ["--max-diff-block-lines",
+                    str(config.diffoscope_max_block_lines),
+                    "--max-page-diff-block-lines",
+                    str(config.diffoscope_max_block_lines)]
         try:
             proc = subprocess.run(
-                [config.diffoscope_path, rel1, rel2, "--html", partial],
-                cwd=scratch, timeout=config.diffoscope_timeout,
+                cmd, cwd=scratch, timeout=config.diffoscope_timeout,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             outcome = proc.returncode
             output = proc.stdout.decode("utf-8", errors="replace")
