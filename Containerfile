@@ -45,8 +45,10 @@ path = "/usr/lib/python3/dist-packages/diffoscope/diff.py"
 if os.path.exists(path):
     src = open(path).read()
     old = "    l1, l2 = zip(*linediff_simplify(linediff_wagnerfischer(s, t)))"
-    new = ("    _ops = linediff_simplify(linediff_wagnerfischer(s, t))\n"
-           "    l1, l2 = zip(*_ops) if _ops else ((), ())")
+    new = ("    try:\n"
+           "        l1, l2 = zip(*linediff_simplify(linediff_wagnerfischer(s, t)))\n"
+           "    except ValueError:\n"
+           "        l1, l2 = (), ()")
     assert src.count(old) == 1, "linediff patch anchor not found"
     open(path, "w").write(src.replace(old, new))
     print("diff.py patched")
