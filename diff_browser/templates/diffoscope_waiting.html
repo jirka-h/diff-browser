@@ -3,7 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <title>Diffoscope comparison running - Test Results Comparator</title>
-  <meta http-equiv="refresh" content="5" />
+  <meta http-equiv="refresh" content="10" />
+  <script>
+    // Poll every second and reload the moment the report is ready: most
+    // pairs finish in seconds, and a slow refresh cycle would dominate
+    // the perceived latency. The meta refresh is the no-JS fallback.
+    (function poll() {
+      fetch(window.location.href, { cache: "no-store" }).then(function (r) {
+        if (r.status === 200) { window.location.reload(); return; }
+        setTimeout(poll, 1000);
+      }).catch(function () { setTimeout(poll, 1000); });
+    })();
+  </script>
   <link rel="stylesheet" href="static/diff.css" />
 </head>
 <body>
@@ -13,10 +24,10 @@
 <main>
   <p class="notice">The rich comparison is running in the background. Plain
   files usually take seconds; archive pairs (for example two
-  RawData.tar.xz) can take several minutes on the first run. This page
-  refreshes every 5 seconds and the report appears here when it is
-  ready. Finished reports are cached, so comparing the same pair again
-  is instant.</p>
+  RawData.tar.xz) can take several minutes or, for the largest pairs,
+  much longer on the first run. This page checks every second and the
+  report appears here when it is ready. Finished reports are cached, so
+  comparing the same pair again is instant.</p>
   <div class="urls">
     <div class="field"><label>Base</label><a href="{{ url1 }}" title="{{ url1 }}">{{ url1 }}</a></div>
     <div class="field"><label>Target</label><a href="{{ url2 }}" title="{{ url2 }}">{{ url2 }}</a></div>
