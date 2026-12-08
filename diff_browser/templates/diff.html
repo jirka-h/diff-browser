@@ -19,6 +19,7 @@
   </div>
   <div class="actions">
     <a class="btn" href="?url1={{ url2 | urlencode }}&amp;url2={{ url1 | urlencode }}" title="Swap Base and Target">⇄ Swap</a>
+    {% if diffoscope_available %}<a class="btn" href="/diffoscope?url1={{ url1 | urlencode }}&amp;url2={{ url2 | urlencode }}" title="In-depth comparison via diffoscope: archives, images, binaries; runs in the background">🔬 Rich comparison</a>{% endif %}
     <a class="btn" href="javascript:history.back()">← Back</a>
   </div>
 </header>

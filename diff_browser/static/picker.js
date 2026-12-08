@@ -711,12 +711,30 @@
         loadListWithFallback("target", tryPath, "target-list", "target-path", false, newTargetPath, pathAfterUuid);
       }
     };
+    // --- Smart compare ----------------------------------------------------
+    // One button, routed by content: images get the interactive viewer,
+    // archives and containers get the rich comparison (a text diff of an
+    // archive is meaningless), everything else gets the built-in
+    // side-by-side text diff, or the configured external backend.
+    // Right-click forces the rich comparison, the same modifier the
+    // copy/short-link buttons use for their alternate action.
     const imageExtPattern = /\.(png|jpe?g|gif|bmp|webp|svg)(\?.*)?$/i;
-    document.getElementById("compare-btn").onclick = () => {
+    const richCompareAvailable = Boolean(DIFF_BROWSER.diffoscopeAvailable);
+    const archivePattern = /\.(tar(\.(gz|bz2|xz|zst))?|tgz|txz|zip|xz|rpm|iso|squashfs)$/i;
+    function richCompareUrl() {
+      return `${urlBasePath}/diffoscope?url1=` + encodeURIComponent(baseSelection) +
+             "&url2=" + encodeURIComponent(targetSelection);
+    }
+    function requireSelections() {
       if (!baseSelection || !targetSelection) {
         alert("Please select both Base and Target files.");
-        return;
+        return false;
       }
+      return true;
+    }
+    const compareBtn = document.getElementById("compare-btn");
+    compareBtn.onclick = () => {
+      if (!requireSelections()) return;
       if (imageExtPattern.test(baseSelection) && imageExtPattern.test(targetSelection)) {
         const url = `${urlBasePath}/image-compare?base=` + encodeURIComponent(baseSelection) +
                     "&target=" + encodeURIComponent(targetSelection);
@@ -744,31 +762,18 @@
         diffUrl = `${urlBasePath}/diff?url1=` + encodeURIComponent(baseSelection) +
                   "&url2=" + encodeURIComponent(targetSelection);
       }
-      window.location.href = diffUrl;
+      window.open(diffUrl, '_blank');
     };
-
-    // --- Rich comparison (diffoscope) ------------------------------------
-    // In-depth comparison of files, archives and images, run as a
-    // background job by the server; the button only exists when the
-    // server reports diffoscope as available.
-    const richCompareAvailable = Boolean(DIFF_BROWSER.diffoscopeAvailable);
-    const archivePattern = /\.(tar(\.(gz|bz2|xz|zst))?|tgz|txz|zip|xz|rpm|iso|squashfs)$/i;
-    function richCompareUrl() {
-      return `${urlBasePath}/diffoscope?url1=` + encodeURIComponent(baseSelection) +
-             "&url2=" + encodeURIComponent(targetSelection);
-    }
-    const richCompareBtn = document.getElementById("rich-compare-btn");
-    if (richCompareAvailable) {
-      richCompareBtn.onclick = () => {
-        if (!baseSelection || !targetSelection) {
-          alert("Please select both Base and Target files.");
-          return;
-        }
+    // Right-click: force the rich comparison regardless of the routing.
+    compareBtn.oncontextmenu = (e) => {
+      e.preventDefault();
+      if (!requireSelections()) return;
+      if (richCompareAvailable) {
         window.open(richCompareUrl(), '_blank');
-      };
-    } else {
-      richCompareBtn.style.display = "none";
-    }
+      } else {
+        alert("The rich comparison (diffoscope) is not available on this server.");
+      }
+    };
 
     // --- Link copies: rich text on left click, plain URL on right click ------
     // Left click writes a text/html clipboard flavor (<a href="URL">Name</a>)

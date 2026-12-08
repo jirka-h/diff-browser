@@ -136,18 +136,21 @@ def diff_files():
                                message=str(e)), e.status
     lines1 = text1.splitlines()
     lines2 = text2.splitlines()
+    rich = diffoscope_mod.available(cfg)
     if len(lines1) > cfg.diff_max_lines or len(lines2) > cfg.diff_max_lines:
         return render_template(
             "diff.html", url1=url1, url2=url2, table=None, notice=(
                 "One or both files exceed the inline diff limit of %d lines, "
                 "so no side-by-side table is rendered. Use the links below "
-                "to open the raw files." % cfg.diff_max_lines))
+                "to open the raw files." % cfg.diff_max_lines),
+            diffoscope_available=rich)
     if text1 == text2:
         return render_template("diff.html", url1=url1, url2=url2, table=None,
-                               notice="The two files are identical.")
+                               notice="The two files are identical.",
+                               diffoscope_available=rich)
     table = make_side_by_side(text1, text2, _basename(url1), _basename(url2))
     return render_template("diff.html", url1=url1, url2=url2, table=table,
-                           notice=None)
+                           notice=None, diffoscope_available=rich)
 
 
 @views.route("/view")

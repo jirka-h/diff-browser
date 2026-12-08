@@ -256,6 +256,20 @@ class DiffRouteTest(AppTestBase):
             "/diff?url1=https://evil.example.com/x&url2=" + TREE + "a/one.log")
         self.assertEqual(resp.status_code, 400)
 
+    def test_diff_page_rich_link_follows_availability(self):
+        self.adapter.register(TREE + "a/one.log", b"alpha\n")
+        self.adapter.register(TREE + "b/two.log", b"beta\n")
+        app = diff_browser.create_app(make_config(
+            DIFF_BROWSER_DIFFOSCOPE_PATH="/bin/sh"))
+        html = app.test_client().get(
+            "/diff?url1=" + TREE + "a/one.log&url2=" + TREE + "b/two.log").data.decode()
+        self.assertIn("Rich comparison", html)
+        app = diff_browser.create_app(make_config(
+            DIFF_BROWSER_DIFFOSCOPE_PATH="/nonexistent/tool"))
+        html = app.test_client().get(
+            "/diff?url1=" + TREE + "a/one.log&url2=" + TREE + "b/two.log").data.decode()
+        self.assertNotIn("Rich comparison", html)
+
 
 class MiscRoutesTest(AppTestBase):
     def test_health(self):
@@ -281,6 +295,10 @@ class MiscRoutesTest(AppTestBase):
         self.assertIn('"diffoscopeAvailable": false', html)
         self.assertIn('"baseUrl": "https://tree.example.com/results/"', html)
         self.assertIn("static/picker.js", html)
+        # The second compare button is gone; the smart one documents the
+        # right-click modifier in its tooltip.
+        self.assertNotIn("rich-compare-btn", html)
+        self.assertIn("Right-click: rich diffoscope comparison", html)
 
     def test_image_compare_bootstrap(self):
         app = diff_browser.create_app(make_config())
