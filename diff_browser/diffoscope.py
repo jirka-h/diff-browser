@@ -239,21 +239,20 @@ def run_pair(url1, url2, config):
                     str(config.diffoscope_max_block_lines),
                     "--max-page-diff-block-lines",
                     str(config.diffoscope_max_block_lines)]
+        # Member exclusions: deployments can skip embedded snapshot
+        # archives whose recursive comparison dominates the runtime (the
+        # check happens at extraction time; excluded members do not
+        # unpack and appear only in the file-list difference).
+        for pattern in config.diffoscope_excludes:
+            cmd += ["--exclude", pattern]
         if is_archive_pair(url1, url2):
             # Whole-archive comparisons need different economics than
             # single-file pairs, measured on real result trees
-            # (RawData.tar.xz, ~3.2k members each):
-            # - Nested snapshot archives (sys/devices.tar.xz with ~65k
-            #   members) explode the runtime; one level of container
-            #   recursion compares them as opaque files instead.
-            # - Wide per-CPU logs (mpstat on a 288-CPU machine) cost
-            #   ~50 s per member in character-level highlighting; capping
-            #   the lines saved per diff block brings that to ~1 s.
-            # --exclude cannot do this: it filters container member
-            # lists, not the directory walk that extracted tar archives
-            # are compared through.
-            cmd += ["--max-container-depth", "1",
-                    "--max-diff-block-lines-saved",
+            # (RawData.tar.xz, ~3.2k members each): wide per-CPU logs
+            # (mpstat on a 288-CPU machine) cost ~50 s per member in
+            # character-level highlighting; capping the lines saved per
+            # diff block brings that to ~1 s.
+            cmd += ["--max-diff-block-lines-saved",
                     str(config.diffoscope_archive_saved_lines)]
         try:
             proc = subprocess.run(
