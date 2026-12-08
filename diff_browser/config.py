@@ -82,8 +82,12 @@ class Config(object):
         self.shortener_url = (env.get("DIFF_BROWSER_SHORTENER_URL") or "").strip()
 
         # diffoscope integration knobs (used by the diffoscope backend).
+        # The timeout bounds one background job; measured on the reference
+        # deployment, two RawData.tar.xz archives (~4k members each) take
+        # well over twenty minutes, so the default must accommodate that
+        # (jobs run detached; long timeouts do not block any request).
         self.diffoscope_path = env.get("DIFF_BROWSER_DIFFOSCOPE_PATH") or "diffoscope"
-        self.diffoscope_timeout = _int(env.get("DIFF_BROWSER_DIFFOSCOPE_TIMEOUT"), 60)
+        self.diffoscope_timeout = _int(env.get("DIFF_BROWSER_DIFFOSCOPE_TIMEOUT"), 1800)
 
         # Server-side cache for derived content (diffoscope reports,
         # archive indexes). Defaults to a per-instance directory under the
