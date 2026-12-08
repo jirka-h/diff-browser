@@ -24,7 +24,10 @@ COPY pyproject.toml README.md LICENSE ./
 COPY diff_browser ./diff_browser
 RUN pip install --no-cache-dir . gunicorn
 
-RUN useradd --system --uid 1001 diffbrowser
+# --create-home: gunicorn's control server wants a writable directory
+# under the user's home; without it the container logs a noisy (harmless)
+# "Control server error: Permission denied" on every boot.
+RUN useradd --system --create-home --uid 1001 diffbrowser
 USER diffbrowser
 
 ENV DIFF_BROWSER_CACHE_DIR=/tmp/diff-browser-cache
