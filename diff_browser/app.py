@@ -20,8 +20,10 @@ Routes:
   /health          liveness and configuration probe
 """
 import gzip
+import html
 import io
 import os
+import re
 from urllib.parse import urlparse
 
 import requests
@@ -34,7 +36,6 @@ from flask import (
     redirect,
     render_template,
     request,
-    send_file,
 )
 
 from . import diffoscope as diffoscope_mod
@@ -286,6 +287,39 @@ def _view_gz(resp, inner_name, cfg, url):
     return Response(data, content_type=content_type, headers=headers)
 
 
+def _serve_diffoscope_report(path, url1, url2):
+    """Serve a cached report with its top-level file names linkified.
+
+    diffoscope only knows the scratch names (a/<file>, b/<file>); the
+    app knows the tree URLs they came from (they are the cache key), so
+    the header names become links to the real files. The report <title>
+    is also rewritten: diffoscope puts its whole command line there,
+    internal cache paths included. The raw report on disk is left
+    untouched."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        report = f.read()
+    name1 = diffoscope_mod._safe_name(url1)
+    name2 = diffoscope_mod._safe_name(url2)
+    for name, url in (("a/" + name1, url1), ("b/" + name2, url2)):
+        span = '<span class="source">%s</span>' % name
+        if span in report:
+            report = report.replace(
+                span,
+                '<span class="source"><a href="%s">%s</a></span>'
+                % (html.escape(url, quote=True), name))
+    title = "a/%s vs. b/%s - diffoscope" % (name1, name2)
+    report = re.sub(r"<title>.*?</title>", "<title>%s</title>" % title,
+                    report, count=1, flags=re.DOTALL)
+    return Response(report, content_type="text/html; charset=utf-8", headers={
+        # Reports are static, self-contained HTML (measured: no scripts,
+        # no external resources); sandbox them like /view does for inline
+        # HTML so tree-derived content cannot script under this origin.
+        "Content-Security-Policy": "sandbox",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=300",
+    })
+
+
 @views.route("/diffoscope")
 def diffoscope_compare():
     """Rich comparison via diffoscope, as a background job.
@@ -316,14 +350,7 @@ def diffoscope_compare():
     store = diffoscope_mod.DiffoscopeStore(cfg)
     state, info = store.status(url1, url2)
     if state == "done":
-        response = send_file(info, mimetype="text/html")
-        # Reports are static, self-contained HTML (measured: no scripts,
-        # no external resources); sandbox them like /view does for inline
-        # HTML so tree-derived content cannot script under this origin.
-        response.headers["Content-Security-Policy"] = "sandbox"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Cache-Control"] = "private, max-age=300"
-        return response
+        return _serve_diffoscope_report(info, url1, url2)
     store.start(url1, url2)
     current_app.logger.info("diffoscope job %s for %s / %s",
                             "running" if state == "running" else "started",

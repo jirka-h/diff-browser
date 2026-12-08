@@ -275,6 +275,33 @@ class DiffoscopeRouteTest(AppTestBase):
         self.assertEqual(resp.headers["Content-Security-Policy"], "sandbox")
         self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
 
+    def test_done_linkifies_header_names_and_title(self):
+        cfg = make_config(DIFF_BROWSER_CACHE_DIR=self.tmp.name,
+                          DIFF_BROWSER_DIFFOSCOPE_PATH="/bin/sh")
+        store = ds.DiffoscopeStore(cfg)
+        store.ensure_dir()
+        report = store.report_path(ds.pair_hash(U1, U2))
+        with open(report, "w") as f:
+            f.write(
+                "<html><head><title>/usr/bin/diffoscope a/one.log b/two.log"
+                " --html /var/cache/x.part</title></head><body>"
+                '<div><span class="diffsize">1.0 B</span></div>'
+                '<div><span class="source">a/one.log</span> vs.</div>'
+                '<div><span class="source">b/two.log</span></div>'
+                '<div><span class="source">a/one.log/members/x</span></div>'
+                "</body></html>")
+        app = diff_browser.create_app(cfg)
+        resp = app.test_client().get("/diffoscope?url1=" + U1 + "&url2=" + U2)
+        body = resp.data.decode()
+        # Header names become links to the real tree URLs.
+        self.assertIn('<span class="source"><a href="%s">a/one.log</a></span>' % U1, body)
+        self.assertIn('<span class="source"><a href="%s">b/two.log</a></span>' % U2, body)
+        # Nested member paths are left alone.
+        self.assertIn('<span class="source">a/one.log/members/x</span>', body)
+        # The title no longer leaks the internal command line.
+        self.assertIn("<title>a/one.log vs. b/two.log - diffoscope</title>", body)
+        self.assertNotIn("/usr/bin/diffoscope", body)
+
 
 if __name__ == "__main__":
     unittest.main()
