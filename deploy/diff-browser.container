@@ -19,6 +19,15 @@ Image=localhost/diff-browser:latest
 PublishPort=127.0.0.1:5001:5000
 EnvironmentFile=%h/.diff-browser.env
 
+# Persistent cache for diffoscope reports: a restart of this unit
+# recreates the container (and would wipe an in-container /tmp cache,
+# losing every cached report and killing running jobs). Point
+# DIFF_BROWSER_CACHE_DIR at a mounted host directory instead, e.g. add
+# to the env file:  DIFF_BROWSER_CACHE_DIR=/var/cache/diff-browser
+# For rootless podman, let the container user own the host directory
+# once:  podman unshare chown 1001:999 ~/.diff-browser-cache
+Volume=%h/.diff-browser-cache:/var/cache/diff-browser
+
 # For an HTTPS results tree behind a private CA, mount the CA bundle and
 # uncomment:
 #Volume=%h/.diff-browser/lab-ca.pem:/etc/pki/lab-ca.pem:ro,Z
