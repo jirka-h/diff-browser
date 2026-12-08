@@ -19,13 +19,14 @@ RUN if [ "$WITH_DIFFOSCOPE" = "1" ]; then \
         # (its Recommends do not cover the comparators' tools), and the
         # slim base lacks them: decompressors for archive comparisons
         # (tar.xz is the layout of our result trees), xxd/sng so the hex
-        # and PNG comparators do not fall back to worse output, binutils
-        # for ELF, poppler-utils for PDF text, bsdtar for zip-style
-        # archives. Deliberately skipped as heavy and irrelevant for
-        # result trees: imagemagick, ffmpeg, llvm, radare2.
+        # and PNG comparators do not fall back to worse output,
+        # imagemagick for non-PNG image formats, binutils for ELF,
+        # poppler-utils for PDF text, bsdtar for zip-style archives.
+        # Deliberately skipped as heavy and irrelevant for result trees:
+        # ffmpeg, llvm, radare2.
         && apt-get install -y --no-install-recommends \
                diffoscope xz-utils bzip2 zstd file unzip \
-               xxd sng binutils poppler-utils libarchive-tools \
+               xxd sng imagemagick binutils poppler-utils libarchive-tools \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
