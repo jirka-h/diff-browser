@@ -21,12 +21,14 @@ RUN if [ "$WITH_DIFFOSCOPE" = "1" ]; then \
         # (tar.xz is the layout of our result trees), xxd/sng so the hex
         # and PNG comparators do not fall back to worse output,
         # imagemagick for non-PNG image formats, binutils for ELF,
-        # poppler-utils for PDF text, bsdtar for zip-style archives.
+        # poppler-utils for PDF text, bsdtar for zip-style archives,
+        # llvm for bitcode and its alternative object-file dumps.
         # Deliberately skipped as heavy and irrelevant for result trees:
-        # ffmpeg, llvm, radare2.
+        # ffmpeg, radare2.
         && apt-get install -y --no-install-recommends \
                diffoscope xz-utils bzip2 zstd file unzip \
                xxd sng imagemagick binutils poppler-utils libarchive-tools \
+               llvm \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
