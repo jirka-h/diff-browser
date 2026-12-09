@@ -389,11 +389,13 @@
         const absUrl = (item.full_url && item.full_url.indexOf("http") !== 0)
             ? `${urlBasePath}/${item.full_url}` : item.full_url;
         const isMember = item.path.indexOf("!") >= 0;
-        const isArchive = !item.is_dir && archivePattern.test(item.full_url || "");
+        const isArchive = !item.is_dir && browsableArchivePattern.test(item.full_url || "");
         const a = document.createElement("a");
         a.textContent = (item.is_dir ? "📁 " : item.symlink ? "⛓ "
                         : isArchive ? "📦 " : "📄 ") + item.name;
-        a.title = item.name;
+        a.title = isArchive
+            ? item.name + " (double-click to browse inside this archive)"
+            : item.name;
         // Selection and navigation are row-level so the click target spans
         // the whole line (name, size and date columns), as it did before
         // the metadata columns were added; the per-row copy/short-link
@@ -763,6 +765,12 @@
     const imageExtPattern = /\.(png|jpe?g|gif|bmp|webp|svg)(\?.*)?$/i;
     const richCompareAvailable = Boolean(DIFF_BROWSER.diffoscopeAvailable);
     const archivePattern = /\.(tar(\.(gz|bz2|xz|zst))?|tgz|txz|zip|xz|rpm|iso|squashfs)$/i;
+    // The subset the app can actually browse into: the archive cache
+    // supports the tar family (compressed or not). Broader container
+    // types (zip, rpm, iso, bare xz) still compare via diffoscope on
+    // selection, but double-click opens them as files instead of trying
+    // to enter and failing with a backend error.
+    const browsableArchivePattern = /\.(tar(\.(gz|bz2|xz))?|tgz|txz|tbz2)$/i;
     function richCompareUrl() {
       return `${urlBasePath}/diffoscope?url1=` + encodeURIComponent(baseSelection) +
              "&url2=" + encodeURIComponent(targetSelection);
