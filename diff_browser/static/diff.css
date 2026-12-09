@@ -47,6 +47,19 @@ h1 { font-size: 0.95em; margin: 0; flex-shrink: 0; }
 .btn:hover { background: #eef2ff; }
 
 main { padding: 0.8em; overflow-x: auto; }
+/* Identical-files pages: the shared content shown below the notice. */
+pre.file-content {
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 0.6em 0.9em;
+  font-family: monospace;
+  font-size: 0.78em;
+  overflow: auto;
+  max-height: 75vh;
+  white-space: pre;
+  margin: 0.6em 0;
+}
 .notice {
   background: #fffbe6;
   border: 1px solid #d4a017;

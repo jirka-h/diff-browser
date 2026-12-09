@@ -32,8 +32,9 @@ import shutil
 import subprocess
 import sys
 import time
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
+from .content import EMBED_MAX_BYTES, sniff_is_text
 from .fetch import TreeFetchError, fetch_content, parse_member_url
 
 # Keep the cache bounded; each report is tens to hundreds of kilobytes.
@@ -180,6 +181,41 @@ def _write_page(path, title, message):
         f.write(_PAGE_TEMPLATE % (html.escape(title), html.escape(message)))
 
 
+def _write_identical_page(path, input_path, url):
+    """The identical-files notice, with the content embedded below it when
+    it is text (capped; identical binaries and .gz members just get the
+    notice plus a view link)."""
+    try:
+        with open(input_path, "rb") as f:
+            data = f.read(EMBED_MAX_BYTES + 1)
+    except OSError:
+        data = b""
+    embed = ""
+    if data and sniff_is_text(data):
+        truncated = len(data) > EMBED_MAX_BYTES
+        if truncated:
+            data = data[:EMBED_MAX_BYTES]
+        text = html.escape(data.decode("utf-8", errors="replace"))
+        embed = ('<pre style="background:#fff;border:1px solid #ddd;'
+                 'border-radius:6px;padding:0.6em 0.9em;font-family:'
+                 'monospace;font-size:0.78em;overflow:auto;max-height:75vh;'
+                 'white-space:pre;margin:0.6em 0;">%s</pre>' % text)
+        if truncated:
+            embed += ('<p style="font-size:0.9em;color:#666;">Showing the '
+                      'first %d bytes of the identical files.</p>'
+                      % EMBED_MAX_BYTES)
+    view_link = ('<p style="font-size:0.9em;"><a href="view?url=%s">Open '
+                 'the file with content-type normalization</a> (.gz members '
+                 'decompress there).</p>' % quote(url, safe=""))
+    page = _PAGE_TEMPLATE % (
+        "Diffoscope comparison",
+        "The two files are identical; diffoscope found no differences.")
+    page = page.replace("</p></body></html>",
+                        "</p>" + embed + view_link + "</body></html>")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(page)
+
+
 def _input_name(url):
     """File name for a comparison input, sanitized; the diffoscope report
     header shows the paths it was given. Archive members are named after
@@ -274,10 +310,9 @@ def run_pair(url1, url2, config):
         if os.path.exists(partial) and os.path.getsize(partial) > 0:
             os.replace(partial, report)
         elif outcome == 0:
-            # diffoscope writes no report when the inputs are identical.
-            _write_page(report, "Diffoscope comparison",
-                        "The two files are identical; diffoscope found "
-                        "no differences.")
+            # diffoscope writes no report when the inputs are identical;
+            # the notice shows the (identical) content below the message.
+            _write_identical_page(report, os.path.join(scratch, rel1), url1)
         else:
             _write_page(report, "Diffoscope comparison failed",
                         "diffoscope produced no report.")

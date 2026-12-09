@@ -25,6 +25,9 @@
 </header>
 <main>
   {% if notice %}<p class="notice">{{ notice }}</p>{% endif %}
+  {% if content %}<pre class="file-content">{{ content }}</pre>
+  {% if content_truncated %}<p class="notice">Showing the first {{ content_cap }} of the file; the full content is reachable through the links above.</p>{% endif %}
+  {% endif %}
   {% if table %}{{ table | safe }}{% endif %}
 </main>
 </body>

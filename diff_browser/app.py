@@ -43,6 +43,8 @@ from . import archive_cache as archive_cache_mod
 from . import diffoscope as diffoscope_mod
 from . import shortener as shortener_mod
 from .config import Config
+from .content import EMBED_MAX_BYTES
+from .content import sniff_is_text as _sniff_is_text
 from .diffing import make_side_by_side
 from .fetch import (
     TreeFetchError,
@@ -117,23 +119,6 @@ def _human_size(n):
     return "%.1fT" % (n / (1024 ** 4))
 
 
-SNIFF_BYTES = 8192
-
-
-def _sniff_is_text(data):
-    """True when the bytes look like text: no NUL byte and valid UTF-8 in
-    the sample. Extensionless sysfs/procfs snapshot members
-    ('shmem_enabled', 'cpuinfo', ...) pass; binaries (NULs, invalid UTF-8)
-    do not. Deterministic, no subprocess, no libmagic dependency: the only
-    decision needed is text-or-download."""
-    sample = data[:SNIFF_BYTES]
-    if b"\x00" in sample:
-        return False
-    try:
-        sample.decode("utf-8")
-    except UnicodeDecodeError:
-        return False
-    return True
 
 
 def _decide_content_type(name, data, cfg):
@@ -262,16 +247,28 @@ def diff_files():
         return render_template(
             "diff.html", url1=url1, url2=url2, table=None, notice=(
                 "One or both files exceed the inline diff limit of %d lines, "
-                "so no side-by-side table is rendered. Use the links below "
-                "to open the raw files." % cfg.diff_max_lines),
-            diffoscope_available=rich)
+                "so no side-by-side table is rendered. Use the file links "
+                "in the header above to open the raw files."
+                % cfg.diff_max_lines),
+            diffoscope_available=rich, content=None, content_truncated=False)
     if text1 == text2:
+        # Identical: show the content below the notice (the whole point of
+        # the comparison is what the files say). Only for text-looking
+        # content; identical binaries just get the notice.
+        content = None
+        content_truncated = False
+        if text1 and "\x00" not in text1 \
+                and text1.count("\ufffd") * 100 < len(text1):
+            content_truncated = len(text1) > EMBED_MAX_BYTES
+            content = text1[:EMBED_MAX_BYTES]
         return render_template("diff.html", url1=url1, url2=url2, table=None,
                                notice="The two files are identical.",
-                               diffoscope_available=rich)
+                               diffoscope_available=rich, content=content,
+                               content_truncated=content_truncated)
     table = make_side_by_side(text1, text2, _basename(url1), _basename(url2))
     return render_template("diff.html", url1=url1, url2=url2, table=table,
-                           notice=None, diffoscope_available=rich)
+                           notice=None, diffoscope_available=rich,
+                           content=None, content_truncated=False)
 
 
 def _view_member(url, cfg):

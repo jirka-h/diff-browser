@@ -206,6 +206,11 @@ class RunPairTest(AppTestBase):
         self.assertIn("identical", content)
         self.assertNotIn("failed", content)
         self.assertEqual(store.status(U1, U2)[0], "done")
+        # The identical content is embedded below the notice, with a
+        # link to the normalized view.
+        self.assertIn("<pre", content)
+        self.assertIn("one", content)  # the registered U1 body
+        self.assertIn("view?url=", content)
 
     def test_max_block_lines_flags_are_passed(self):
         # The report-cap knob must reach the diffoscope command line.

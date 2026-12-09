@@ -244,7 +244,22 @@ class DiffRouteTest(AppTestBase):
         self.adapter.register(TREE + "b/one.log", b"same\n")
         app = diff_browser.create_app(make_config())
         resp = app.test_client().get("/diff?url1=" + TREE + "a/one.log&url2=" + TREE + "b/one.log")
-        self.assertIn("identical", resp.data.decode())
+        html = resp.data.decode()
+        self.assertIn("identical", html)
+        # The identical content is displayed below the notice.
+        self.assertIn("file-content", html)
+        self.assertIn("same", html)
+
+    def test_diff_identical_binary_not_embedded(self):
+        blob = bytes(range(256)) * 8
+        self.adapter.register(TREE + "a/blob.bin", blob)
+        self.adapter.register(TREE + "b/blob.bin", blob)
+        app = diff_browser.create_app(make_config())
+        resp = app.test_client().get(
+            "/diff?url1=" + TREE + "a/blob.bin&url2=" + TREE + "b/blob.bin")
+        html = resp.data.decode()
+        self.assertIn("identical", html)
+        self.assertNotIn("file-content", html)
 
     def test_diff_line_cap_fallback(self):
         self.adapter.register(TREE + "a/big.log", b"\n".join(b"line %d" % i for i in range(500)))
