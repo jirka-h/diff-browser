@@ -440,8 +440,8 @@ def _serve_diffoscope_report(path, url1, url2):
     untouched."""
     with open(path, encoding="utf-8", errors="replace") as f:
         report = f.read()
-    name1 = diffoscope_mod._safe_name(url1)
-    name2 = diffoscope_mod._safe_name(url2)
+    name1 = diffoscope_mod._input_name(url1)
+    name2 = diffoscope_mod._input_name(url2)
     for name, url in (("a/" + name1, url1), ("b/" + name2, url2)):
         span = '<span class="source">%s</span>' % name
         if span in report:

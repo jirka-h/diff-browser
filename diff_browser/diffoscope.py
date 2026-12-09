@@ -180,12 +180,18 @@ def _write_page(path, title, message):
         f.write(_PAGE_TEMPLATE % (html.escape(title), html.escape(message)))
 
 
-def _safe_name(url):
-    """Basename of the URL's path, sanitized; the diffoscope report
-    header shows the paths it was given, so inputs are named after the
-    real files."""
-    name = os.path.basename(urlparse(url).path) or "file"
-    name = "".join(c if c.isalnum() or c in "._-" else "_" for c in name)
+def _input_name(url):
+    """File name for a comparison input, sanitized; the diffoscope report
+    header shows the paths it was given. Archive members are named after
+    the member (a member URL's own path is just '.../member'), tree files
+    after the URL basename. Used by BOTH the download and the comparison
+    arguments so the paths always agree."""
+    member = parse_member_url(url)
+    if member is not None:
+        raw = os.path.basename(member[1].split("?")[0])
+    else:
+        raw = os.path.basename(urlparse(url).path)
+    name = "".join(c if c.isalnum() or c in "._-" else "_" for c in raw or "")
     return name[:120] or "file"
 
 
@@ -196,9 +202,7 @@ def _download(url, config, dest_dir):
     comparison works on selected members; member URLs are named after the
     member, keeping the report header readable."""
     os.makedirs(dest_dir, exist_ok=True)
-    member = parse_member_url(url)
-    name = (os.path.basename(member[1]) if member else _safe_name(url))
-    dest = os.path.join(dest_dir, name)
+    dest = os.path.join(dest_dir, _input_name(url))
     data = fetch_content(url, config, config.view_max_bytes)
     with open(dest, "wb") as f:
         f.write(data)
@@ -223,8 +227,8 @@ def run_pair(url1, url2, config):
     try:
         _download(url1, config, os.path.join(scratch, "a"))
         _download(url2, config, os.path.join(scratch, "b"))
-        rel1 = os.path.join("a", _safe_name(url1))
-        rel2 = os.path.join("b", _safe_name(url2))
+        rel1 = os.path.join("a", _input_name(url1))
+        rel2 = os.path.join("b", _input_name(url2))
         cmd = [config.diffoscope_path, rel1, rel2, "--html", partial]
         if config.diffoscope_max_block_lines > 0:
             # diffoscope's default (1024 lines per diff block) elides
