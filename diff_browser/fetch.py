@@ -138,8 +138,13 @@ def _read_member(url, config, max_bytes):
         raise TreeFetchError(
             "Member URL's archive is not under the configured results "
             "tree: " + archive_url, 400)
-    data, _mtime = archive_cache.ArchiveStore(config).read_member(
-        archive_url, member_path)
+    try:
+        data, _mtime = archive_cache.ArchiveStore(config).read_member(
+            archive_url, member_path)
+    except archive_cache.ArchiveCacheError as e:
+        # Missing members, non-regular types and cache failures surface as
+        # TreeFetchError so every endpoint's error handling applies.
+        raise TreeFetchError(str(e), e.status)
     if len(data) > max_bytes:
         raise TreeFetchError(
             "Member exceeds the %d byte limit: %s" % (max_bytes, url), 413)

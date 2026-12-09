@@ -200,6 +200,11 @@ class ArchiveBrowsingTest(AppTestBase):
         self.assertIn('class="diff"', html)
         self.assertIn("diff_sub", html)  # beta vs gamma
 
+    def test_view_missing_member_is_404_not_500(self):
+        url = _member_url(ARCHIVE1, "RawData/no/such/member")
+        resp = self.client.get("/view?url=%s" % quote(url, safe=""))
+        self.assertEqual(resp.status_code, 404)
+
     def test_view_member_gz(self):
         url = _member_url(ARCHIVE2, "RawData/PS/gallery.html.gz")
         resp = self.client.get("/view?url=%s" % quote(url, safe=""))
