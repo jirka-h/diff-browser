@@ -74,12 +74,16 @@ class FakeAdapter(object):
 
     def __init__(self):
         self.pages = {}
+        self.hits = 0
+        self.hits_by_url = {}
 
     def register(self, url, body, content_type="text/html", encoding=None, status=200):
         self.pages[url] = (body, content_type, encoding, status)
 
     def __call__(self, url, **kwargs):
         from requests.models import Response
+        self.hits += 1
+        self.hits_by_url[url] = self.hits_by_url.get(url, 0) + 1
         entry = self.pages.get(url)
         status = entry[3] if entry else 404
         resp = Response()

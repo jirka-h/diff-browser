@@ -118,6 +118,19 @@ class Config(object):
         self.cache_dir = env.get("DIFF_BROWSER_CACHE_DIR") or os.path.join(
             tempfile.gettempdir(), "diff-browser-cache")
 
+        # In-archive browsing (RawData.tar.xz): the archive cache keeps the
+        # decompressed plain tar and serves members by seek. Caps follow
+        # the ticket's triage (worst case observed: 13.7 MB compressed /
+        # ~109 MB uncompressed / ~4.3k members).
+        self.archive_max_uncompressed = _int(
+            env.get("DIFF_BROWSER_ARCHIVE_MAX_UNCOMPRESSED"), 2 * 1024 ** 3)
+        self.archive_max_members = _int(
+            env.get("DIFF_BROWSER_ARCHIVE_MAX_MEMBERS"), 50000)
+        self.archive_ttl = _int(env.get("DIFF_BROWSER_ARCHIVE_TTL"),
+                                7 * 24 * 3600)
+        self.archive_cache_max = _int(
+            env.get("DIFF_BROWSER_ARCHIVE_CACHE_MAX"), 10 * 1024 ** 3)
+
         # /view content-normalization proxy (text/plain forcing, .gz
         # decompression). When off, double-click opens raw tree URLs and
         # /view redirects to the requested URL.
