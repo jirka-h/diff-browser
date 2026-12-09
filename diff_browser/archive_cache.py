@@ -28,7 +28,7 @@ import shutil
 import tarfile
 import time
 
-from .fetch import fetch_content, parse_member_url
+from .fetch import TreeFetchError, fetch_content, parse_member_url
 
 
 class ArchiveCacheError(Exception):
@@ -217,47 +217,67 @@ class ArchiveStore(object):
             self._release_lock(key)
 
     def _download(self, archive_url, key):
-        """Fetch the compressed archive into the cache dir; returns its
-        path. The source may be a tree URL or, for nested archives, a
-        member URL served from an outer archive's cache; either way the
-        compressed size is capped at the view proxy cap."""
+        """Fetch the archive into the cache dir; returns its path. The
+        source may be a tree URL or, for nested archives, a member URL
+        served from an outer archive's cache. The downloaded body is
+        capped at archive_max_download: it is the possibly transfer-decoded
+        payload, which for 'AddEncoding gzip' servers is already the full
+        plain tar. Fetch failures surface as ArchiveCacheError so every
+        consumer (/list, /member, compare) answers with a clean error
+        instead of a 500."""
         dest = os.path.join(self._dir(key), "archive.src")
-        data = fetch_content(archive_url, self.config,
-                             self.config.view_max_bytes)
+        try:
+            data = fetch_content(archive_url, self.config,
+                                 self.config.archive_max_download)
+        except TreeFetchError as e:
+            raise ArchiveCacheError(str(e), e.status)
         with open(dest + ".part", "wb") as f:
             f.write(data)
         os.replace(dest + ".part", dest)
         return dest
 
     def _decompress(self, key, archive_url, src):
-        """Stream-decompress the archive into a plain data.tar, enforcing
-        the uncompressed-size cap (archive-bomb guard)."""
-        member = parse_member_url(archive_url)
-        path = (member[1] if member is not None
-                else archive_url).split("?")[0].lower()
-        if path.endswith((".tar.xz", ".txz")):
-            opener = lzma.open
-        elif path.endswith((".tar.gz", ".tgz")):
+        """Produce the plain data.tar from the downloaded file, enforcing
+        the uncompressed-size cap (archive-bomb guard).
+
+        The compression is chosen by SNIFFING the bytes, not the URL
+        suffix: a server with 'AddEncoding gzip .gz' delivers a .tar.gz
+        already transfer-decoded, so the downloaded file IS the plain tar
+        (observed: web.tar.gz, 153 MB decoded body for a 29 MB file).
+        Anything that is not gzip/xz/bzip2 is taken as a plain tar and
+        validated during indexing (a non-tar raises there with a clean
+        400)."""
+        with open(src, "rb") as f:
+            magic = f.read(6)
+        if magic[:2] == b"\x1f\x8b":
             opener = gzip.open
-        elif path.endswith((".tar.bz2", ".tbz2")):
+        elif magic == b"\xfd7zXZ\x00":
+            opener = lzma.open
+        elif magic[:3] == b"BZh":
             opener = bz2.open
-        elif path.endswith(".tar"):
-            opener = open
         else:
-            raise ArchiveCacheError("Unsupported archive type: %s" % archive_url, 400)
+            opener = None  # already a plain tar
         tar_part = self._tar_path(key) + ".part"
-        with opener(src, "rb") as inp, open(tar_part, "wb") as out:
-            total = 0
-            while True:
-                chunk = inp.read(1024 * 1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > self.config.archive_max_uncompressed:
-                    raise ArchiveCacheError(
-                        "Archive decompresses beyond the %d byte cap"
-                        % self.config.archive_max_uncompressed, 413)
-                out.write(chunk)
+        if opener is None:
+            size = os.path.getsize(src)
+            if size > self.config.archive_max_uncompressed:
+                raise ArchiveCacheError(
+                    "Archive exceeds the %d byte uncompressed cap"
+                    % self.config.archive_max_uncompressed, 413)
+            shutil.copyfile(src, tar_part)
+        else:
+            with opener(src, "rb") as inp, open(tar_part, "wb") as out:
+                total = 0
+                while True:
+                    chunk = inp.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > self.config.archive_max_uncompressed:
+                        raise ArchiveCacheError(
+                            "Archive decompresses beyond the %d byte cap"
+                            % self.config.archive_max_uncompressed, 413)
+                    out.write(chunk)
         os.replace(tar_part, self._tar_path(key))
 
     def _write_index(self, key, archive_url):

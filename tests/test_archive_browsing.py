@@ -284,6 +284,39 @@ class ArchiveBrowsingTest(AppTestBase):
         self.assertEqual(resp.status_code, 400)
         self.assertIn("nesting", resp.get_json()["error"])
 
+    def test_transfer_decoded_tar_gz_archive(self):
+        # The web.tar.gz case: the server sets Content-Encoding: gzip, so
+        # the HTTP client decodes the transfer and the downloaded body is
+        # already the plain tar. The cache must sniff the bytes instead of
+        # trusting the .tar.gz name.
+        plain = io.BytesIO()
+        with tarfile.open(fileobj=plain, mode="w") as tar:
+            info = tarfile.TarInfo("web/index.html")
+            data = b"<html>web</html>"
+            info.size = len(data)
+            info.mtime = 1
+            tar.addfile(info, io.BytesIO(data))
+        url = TREE + "sched/web.tar.gz"
+        self.adapter.register(url, plain.getvalue(),
+                              content_type="application/x-gzip")
+        resp = self.client.get("/list", query_string={"path": "/sched/web.tar.gz!"})
+        self.assertEqual(resp.status_code, 200)
+        entries = resp.get_json()
+        self.assertEqual([e["name"] for e in entries], ["web"])
+        member = self.client.get(_member_url(url, "web/index.html"))
+        self.assertEqual(member.data, b"<html>web</html>")
+
+    def test_archive_download_cap_is_a_clean_error(self):
+        # An archive whose (decoded) body exceeds the download cap answers
+        # 413 JSON from /list, not an unhandled 500.
+        cfg = make_config(DIFF_BROWSER_CACHE_DIR=self.tmp.name,
+                          DIFF_BROWSER_ARCHIVE_MAX_DOWNLOAD="10")
+        app = diff_browser.create_app(cfg)
+        resp = app.test_client().get(
+            "/list", query_string={"path": "/runs/uuid1/RawData.tar.xz!"})
+        self.assertEqual(resp.status_code, 413)
+        self.assertIn("error", resp.get_json())
+
     def test_member_rejects_outside_tree_archive(self):
         resp = self.client.get(_member_url("https://evil.example.com/a.tar.xz",
                                            "x"))

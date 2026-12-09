@@ -126,6 +126,14 @@ class Config(object):
         # carry 62-65k members, so the member-count guard sits above that.
         self.archive_max_uncompressed = _int(
             env.get("DIFF_BROWSER_ARCHIVE_MAX_UNCOMPRESSED"), 2 * 1024 ** 3)
+        # Cap on the downloaded (possibly transfer-decoded) archive body.
+        # Distinct from the /view proxy cap: a server with 'AddEncoding
+        # gzip .gz' delivers a .tar.gz already decoded, so the body can
+        # legitimately be the full plain tar (observed: web.tar.gz, 29 MB
+        # compressed / 153 MB decoded). Buffering is in memory, so keep it
+        # well under the uncompressed budget.
+        self.archive_max_download = _int(
+            env.get("DIFF_BROWSER_ARCHIVE_MAX_DOWNLOAD"), 512 * 1024 ** 2)
         self.archive_max_members = _int(
             env.get("DIFF_BROWSER_ARCHIVE_MAX_MEMBERS"), 100000)
         self.archive_ttl = _int(env.get("DIFF_BROWSER_ARCHIVE_TTL"),
