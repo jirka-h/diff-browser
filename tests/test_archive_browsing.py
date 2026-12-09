@@ -97,7 +97,8 @@ class ArchiveBrowsingTest(AppTestBase):
         entries = resp.get_json()
         by_name = {e["name"]: e for e in entries}
         self.assertEqual(sorted(by_name),
-                         ["dangling-link", "mpstat.log", "results.txt"])
+                         ["dangling-link", "kernel.config", "mpstat.log",
+                          "probe.stp", "results.txt", "trace.ascii"])
         self.assertIsNone(by_name["dangling-link"]["full_url"])
         self.assertTrue(by_name["dangling-link"].get("symlink"))
         self.assertIsNotNone(by_name["results.txt"]["full_url"])
@@ -129,6 +130,16 @@ class ArchiveBrowsingTest(AppTestBase):
         for path in ("RawData/PS/dangling-link", "RawData/PS", "no/such"):
             resp = self.client.get(_member_url(ARCHIVE1, path))
             self.assertEqual(resp.status_code, 404, path)
+
+    def test_member_text_extension_types(self):
+        # .ascii/.config/.stp render as plain text like .txt (application
+        # override of the tree server's mime rules).
+        for name in ("trace.ascii", "kernel.config", "probe.stp"):
+            url = _member_url(ARCHIVE1, "RawData/PS/" + name)
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, name)
+            self.assertTrue(resp.headers["Content-Type"].startswith(
+                "text/plain"), name)
 
     def test_member_rejects_outside_tree_archive(self):
         resp = self.client.get(_member_url("https://evil.example.com/a.tar.xz",

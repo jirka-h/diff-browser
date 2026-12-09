@@ -45,6 +45,9 @@ def _fixture_tar_bytes():
         tar.addfile(d)
         add("RawData/PS/results.txt", b"alpha\nbeta\n", 1000)
         add("RawData/PS/mpstat.log", b"cpu usage here\n" * 100, 1001)
+        add("RawData/PS/trace.ascii", b"  ascii art\n", 1005)
+        add("RawData/PS/kernel.config", b"CONFIG_FOO=y\n", 1006)
+        add("RawData/PS/probe.stp", b"probe begin { } end\n", 1007)
         add("RawData/summary.txt", b"the summary\n", 1002)
         add("RawData/empty.txt", b"", 1003)
         link = tarfile.TarInfo("RawData/PS/dangling-link")
@@ -128,7 +131,8 @@ class ArchiveCacheTest(AppTestBase):
         self.assertEqual(by_name["summary.txt"]["size"], 12)
         ps = store.list_dir(ARCHIVE_URL, "RawData/PS")
         self.assertEqual([e["name"] for e in ps],
-                         ["dangling-link", "mpstat.log", "results.txt"])
+                         ["dangling-link", "kernel.config", "mpstat.log",
+                          "probe.stp", "results.txt", "trace.ascii"])
         by_name = {e["name"]: e for e in ps}
         self.assertEqual(by_name["dangling-link"]["type"], ac.TYPE_LINK)
         # Implicit directories (no explicit entry) list too.

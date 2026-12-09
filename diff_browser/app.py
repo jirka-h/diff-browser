@@ -61,8 +61,9 @@ views = Blueprint("views", __name__)
 # contrib/apache-results-tree.conf.example).
 TEXT_EXTENSIONS = {
     ".log", ".txt", ".text", ".list", ".out", ".output", ".csv", ".tsv",
-    ".conf", ".cfg", ".ini", ".json", ".xml", ".md", ".markdown", ".diff",
-    ".patch", ".report", ".summary", ".yaml", ".yml", ".toml", ".topo",
+    ".conf", ".config", ".cfg", ".ini", ".json", ".xml", ".md", ".markdown",
+    ".diff", ".patch", ".report", ".summary", ".yaml", ".yml", ".toml",
+    ".topo", ".ascii", ".stp",
 }
 IMAGE_TYPES = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
