@@ -290,7 +290,19 @@
       const displayId = isBase ? "base-path" : "target-path";
       const displayDiv = document.getElementById(displayId);
       if (displayDiv) {
-        displayDiv.textContent = path;
+        // Show the archive '!' boundary as a visible separator; the path
+        // input keeps the raw form.
+        displayDiv.textContent = path.replace(/!/g, " \u21B3 ");
+      }
+      // Panel copy/shortlink buttons make no sense inside an archive:
+      // the panel path is not a tree URL there (member URLs also rot
+      // after cache eviction; comparisons still work because both sides
+      // are warm at compare time).
+      const inArchive = path.indexOf("!") >= 0;
+      for (const id of [isBase ? "base-copy-btn" : "target-copy-btn",
+                         isBase ? "base-shortlink-btn" : "target-shortlink-btn"]) {
+        const btn = document.getElementById(id);
+        if (btn) btn.style.display = inArchive ? "none" : "";
       }
       try {
         const res = await fetch(`${urlBasePath}/list?path=${encodeURIComponent(path)}`);
@@ -371,8 +383,16 @@
         if (newNames && newNames.has(item.name)) {
           row.classList.add("new-entry");
         }
+        // Archive-internal entries carry relative member?... URLs the
+        // app serves itself; prefix them with the app base. Tree entries
+        // keep their absolute URLs.
+        const absUrl = (item.full_url && item.full_url.indexOf("http") !== 0)
+            ? `${urlBasePath}/${item.full_url}` : item.full_url;
+        const isMember = item.path.indexOf("!") >= 0;
+        const isArchive = !item.is_dir && archivePattern.test(item.full_url || "");
         const a = document.createElement("a");
-        a.textContent = (item.is_dir ? "📁 " : "📄 ") + item.name;
+        a.textContent = (item.is_dir ? "📁 " : item.symlink ? "⛓ "
+                        : isArchive ? "📦 " : "📄 ") + item.name;
         a.title = item.name;
         // Selection and navigation are row-level so the click target spans
         // the whole line (name, size and date columns), as it did before
@@ -381,9 +401,13 @@
         row.onclick = () => {
           if (item.is_dir) {
             loadList(side, item.path, listId, pathId, isBase);
+          } else if (!item.full_url) {
+            // Symlink members are dead links (their targets were never
+            // captured): listed, but not selectable or openable.
+            return;
           } else {
             if (isBase) {
-              if (baseSelection === item.full_url) {
+              if (baseSelection === absUrl) {
                 baseSelection = null;
                 row.style.backgroundColor = "";
               } else {
@@ -391,11 +415,11 @@
                 for (let i = 0; i < rows.length; i++) {
                   rows[i].style.backgroundColor = "";
                 }
-                baseSelection = item.full_url;
+                baseSelection = absUrl;
                 row.style.backgroundColor = "#cdf";
               }
             } else {
-              if (targetSelection === item.full_url) {
+              if (targetSelection === absUrl) {
                 targetSelection = null;
                 row.style.backgroundColor = "";
               } else {
@@ -403,28 +427,34 @@
                 for (let i = 0; i < rows.length; i++) {
                   rows[i].style.backgroundColor = "";
                 }
-                targetSelection = item.full_url;
+                targetSelection = absUrl;
                 row.style.backgroundColor = "#cdf";
               }
             }
           }
         };
         row.ondblclick = () => {
-          if (!item.is_dir) {
-            // Through /view when the proxy is enabled: content types come
-            // back normalized (logs as text/plain, .gz decompressed). The
-            // raw tree URL otherwise.
-            if (DIFF_BROWSER.viewProxyEnabled) {
-              window.open(`${urlBasePath}/view?url=` + encodeURIComponent(item.full_url), '_blank');
-            } else {
-              window.open(item.full_url, '_blank');
-            }
+          if (item.is_dir) return;
+          // Archives are enterable: browse their members virtually.
+          if (isArchive) {
+            loadList(side, item.path + "!", listId, pathId, isBase);
+            return;
+          }
+          if (!item.full_url) return;
+          // Through /view when the proxy is enabled: content types come
+          // back normalized (logs as text/plain, .gz decompressed).
+          // Archive members always go through /view (it decompresses
+          // their .gz siblings too); the raw tree URL otherwise.
+          if (DIFF_BROWSER.viewProxyEnabled || isMember) {
+            window.open(`${urlBasePath}/view?url=` + encodeURIComponent(absUrl), '_blank');
+          } else {
+            window.open(item.full_url, '_blank');
           }
         };
         // Rich-text anchor name: bare name for files, "<name> dir" for
         // directories so a pasted link says what it points at.
         const itemLinkName = item.is_dir ? item.name + " dir" : item.name;
-        const itemCopyBtn = document.createElement("button");
+        const itemCopyBtn = isMember ? null : document.createElement("button");
         itemCopyBtn.className = "list-icon-btn";
         itemCopyBtn.title = "Copy as a rich-text link named after this entry (right-click: plain URL)";
         itemCopyBtn.textContent = "📋";
@@ -438,7 +468,7 @@
           copyText(item.full_url, itemCopyBtn);
         };
         // The short-link button only exists when a shortener is configured.
-        const itemShortBtn = shortenerEnabled ? document.createElement("button") : null;
+        const itemShortBtn = (isMember || !shortenerEnabled) ? null : document.createElement("button");
         if (itemShortBtn) {
           itemShortBtn.className = "list-icon-btn";
           itemShortBtn.title = "Create a short link, copied as rich text (right-click: plain URL)";
@@ -475,7 +505,7 @@
         row.appendChild(a);
         row.appendChild(sizeSpan);
         row.appendChild(mtimeSpan);
-        row.appendChild(itemCopyBtn);
+        if (itemCopyBtn) row.appendChild(itemCopyBtn);
         if (itemShortBtn) row.appendChild(itemShortBtn);
         div.appendChild(row);
       }

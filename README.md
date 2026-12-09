@@ -22,6 +22,14 @@ trees, useful for any tree of report/log directories.
   `RawData.tar.xz`) run as a background job with a self-refreshing
   waiting page; finished reports are cached. Selecting two archives and
   hitting Compare routes to it automatically.
+- **In-archive browsing**: double-click a `RawData.tar.xz` in either
+  panel to browse its member tree (listings served from a server-side
+  index of the decompressed tar; members fetched by seek). All panel
+  features work inside: filters, sorting, reload, `..`, UUID-mirroring,
+  Sync. Compare two members across panels (text, images, right-click for
+  diffoscope); `.gz` members decompress on double-click. Copy/shortlink
+  buttons are disabled inside archives (member URLs rot after cache
+  eviction).
 - **Image comparison**: side-by-side, vertical, or overlay layout with
   opacity, scale and drag alignment.
 - **Content-normalization proxy** (`/view`): logs render as plain text,
@@ -91,6 +99,10 @@ file in the working directory (see [`.env.example`](.env.example)).
 | `DIFF_BROWSER_DIFFOSCOPE_MAX_BLOCK_LINES` | `0` | Lines per diff block in reports (0 = diffoscope's default 1024, which elides large blocks) |
 | `DIFF_BROWSER_DIFFOSCOPE_ARCHIVE_SAVED_LINES` | `20` | Lines saved per diff block for whole-archive comparisons; keeps wide per-CPU logs from dominating |
 | `DIFF_BROWSER_DIFFOSCOPE_EXCLUDE` | unset | Comma-separated member globs to exclude (e.g. huge sysfs snapshot archives embedded in result trees) |
+| `DIFF_BROWSER_ARCHIVE_MAX_UNCOMPRESSED` | `2147483648` | Archive-bomb guard: decompressed size cap per archive |
+| `DIFF_BROWSER_ARCHIVE_MAX_MEMBERS` | `50000` | Member-count cap per archive |
+| `DIFF_BROWSER_ARCHIVE_TTL` | `604800` | Seconds since last use before an archive is evicted |
+| `DIFF_BROWSER_ARCHIVE_CACHE_MAX` | `10737418240` | Total archive-cache size cap (LRU) |
 
 ## Deployment
 
