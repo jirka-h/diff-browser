@@ -61,10 +61,13 @@ views = Blueprint("views", __name__)
 # contrib/apache-results-tree.conf.example).
 TEXT_EXTENSIONS = {
     ".log", ".txt", ".text", ".list", ".out", ".output", ".csv", ".tsv",
-    ".conf", ".config", ".cfg", ".ini", ".json", ".xml", ".md", ".markdown",
+    ".conf", ".config", ".cfg", ".ini", ".json", ".md", ".markdown",
     ".diff", ".patch", ".report", ".summary", ".yaml", ".yml", ".toml",
     ".topo", ".ascii", ".stp",
 }
+# Browsers render XML natively (collapsible tree view); the application/
+# xml type keeps that instead of flattening it to text/plain.
+XML_EXTENSIONS = {".xml"}
 IMAGE_TYPES = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
     ".gif": "image/gif", ".bmp": "image/bmp", ".webp": "image/webp",
@@ -112,6 +115,46 @@ def _human_size(n):
         if n < threshold:
             return "%d" % n if unit == "" else "%.1f%s" % (n / (threshold / 1024), unit)
     return "%.1fT" % (n / (1024 ** 4))
+
+
+SNIFF_BYTES = 8192
+
+
+def _sniff_is_text(data):
+    """True when the bytes look like text: no NUL byte and valid UTF-8 in
+    the sample. Extensionless sysfs/procfs snapshot members
+    ('shmem_enabled', 'cpuinfo', ...) pass; binaries (NULs, invalid UTF-8)
+    do not. Deterministic, no subprocess, no libmagic dependency: the only
+    decision needed is text-or-download."""
+    sample = data[:SNIFF_BYTES]
+    if b"\x00" in sample:
+        return False
+    try:
+        sample.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def _decide_content_type(name, data, cfg):
+    """(content_type, inline) for a file the app serves itself (member or
+    /view-normalized tree file). Known extensions map directly; unknown
+    extensions (the sysfs snapshot case) fall back to content sniffing so
+    small text files without extensions render instead of downloading."""
+    root, ext = os.path.splitext(name.split("?")[0])
+    ext = ext.lower()
+    text_set = TEXT_EXTENSIONS | cfg.extra_text_extensions
+    if ext in text_set:
+        return "text/plain; charset=utf-8", True
+    if ext in XML_EXTENSIONS:
+        return "application/xml; charset=utf-8", True
+    if ext in IMAGE_TYPES:
+        return IMAGE_TYPES[ext], True
+    if ext in HTML_EXTENSIONS:
+        return "text/html; charset=utf-8", True
+    if _sniff_is_text(data or b""):
+        return "text/plain; charset=utf-8", True
+    return "application/octet-stream", False
 
 
 def _member_entry(cfg, archive_subpath, archive_url, member_dir, entry):
@@ -246,16 +289,6 @@ def _view_member(url, cfg):
     ext = ext.lower()
     if ext == ".gz":
         inner = root
-        iroot, iext = os.path.splitext(inner)
-        iext = iext.lower()
-        if iext in TEXT_EXTENSIONS:
-            content_type = "text/plain; charset=utf-8"
-        elif iext in HTML_EXTENSIONS:
-            content_type = "text/html; charset=utf-8"
-        elif iext in IMAGE_TYPES:
-            content_type = IMAGE_TYPES[iext]
-        else:
-            content_type = "application/octet-stream"
         try:
             import gzip as gzip_mod
             data = gzip_mod.decompress(data)
@@ -268,15 +301,7 @@ def _view_member(url, cfg):
                 message="Decompressed content exceeds the %d byte proxy "
                         "limit." % cfg.view_max_bytes), 413
         name = inner
-    elif ext in TEXT_EXTENSIONS:
-        content_type = "text/plain; charset=utf-8"
-    elif ext in IMAGE_TYPES:
-        content_type = IMAGE_TYPES[ext]
-    elif ext in HTML_EXTENSIONS:
-        content_type = "text/html; charset=utf-8"
-    else:
-        content_type = "application/octet-stream"
-    inline = content_type != "application/octet-stream"
+    content_type, inline = _decide_content_type(name, data, cfg)
     headers = {
         "X-Content-Type-Options": "nosniff",
         "Content-Disposition": '%s; filename="%s"' % (
@@ -329,8 +354,9 @@ def view_file():
         return _passthrough(resp, IMAGE_TYPES[ext], name, True)
     if ext in HTML_EXTENSIONS:
         return _passthrough(resp, "text/html; charset=utf-8", name, True)
-    # Anything unknown: offer as a download rather than guessing.
-    return _passthrough(resp, "application/octet-stream", name, False)
+    # Unknown extension: sniff the first chunk. Extensionless sysfs/
+    # procfs-style text files render; binaries still download.
+    return _passthrough_sniffed(resp, name, cfg)
 
 
 def _stream(resp):
@@ -345,6 +371,39 @@ def _stream(resp):
 
 def _safe_filename(name):
     return "".join(c if (c.isalnum() or c in "._-") else "_" for c in name)
+
+
+def _passthrough_sniffed(resp, filename, cfg):
+    """Passthrough for unknown-extension tree files: buffer the first
+    chunk, sniff it, and stream the rest. Text-looking files
+    (extensionless snapshots) render as text/plain; binaries download."""
+    iterator = resp.iter_content(chunk_size=64 * 1024)
+    try:
+        first = next(iterator, b"")
+    except StopIteration:
+        first = b""
+    except Exception:
+        resp.close()
+        raise
+    if _sniff_is_text(first):
+        content_type, inline = "text/plain; charset=utf-8", True
+    else:
+        content_type, inline = "application/octet-stream", False
+
+    def relay():
+        try:
+            yield first
+            for chunk in iterator:
+                yield chunk
+        finally:
+            resp.close()
+
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": '%s; filename="%s"' % (
+            "inline" if inline else "attachment", _safe_filename(filename)),
+    }
+    return Response(relay(), content_type=content_type, headers=headers)
 
 
 def _passthrough(resp, content_type, filename, inline):
@@ -362,12 +421,12 @@ def _passthrough(resp, content_type, filename, inline):
     return Response(_stream(resp), content_type=content_type, headers=headers)
 
 
-def _inner_content_type(inner_name):
+def _inner_content_type(inner_name, cfg):
     """Content type for the payload inside a .gz, from the inner filename
     (gallery.html.gz -> text/html)."""
     root, ext = os.path.splitext(inner_name)
     ext = ext.lower()
-    if ext in TEXT_EXTENSIONS:
+    if ext in TEXT_EXTENSIONS | cfg.extra_text_extensions:
         return "text/plain; charset=utf-8"
     if ext in HTML_EXTENSIONS:
         return "text/html; charset=utf-8"
@@ -390,11 +449,11 @@ def _view_gz(resp, inner_name, cfg, url):
     bytes -- decompress here, streaming with a cap on the output size so
     a gzip bomb cannot exhaust memory."""
     if resp.headers.get("Content-Encoding", "").lower() == "gzip":
-        content_type = resp.headers.get("Content-Type") or _inner_content_type(inner_name)
+        content_type = resp.headers.get("Content-Type") or _inner_content_type(inner_name, cfg)
         inline = content_type != "application/octet-stream"
         return _passthrough(resp, content_type, inner_name, inline)
 
-    content_type = _inner_content_type(inner_name)
+    content_type = _inner_content_type(inner_name, cfg)
     inline = content_type != "application/octet-stream"
     try:
         compressed = b"".join(resp.iter_content(chunk_size=64 * 1024))
@@ -535,20 +594,12 @@ def member_file():
     except archive_cache_mod.ArchiveCacheError as e:
         return render_template("error.html", title="Member",
                                message=str(e)), e.status
-    root, ext = os.path.splitext(member_path.split("?")[0])
-    ext = ext.lower()
-    if ext in TEXT_EXTENSIONS:
-        content_type = "text/plain; charset=utf-8"
-    elif ext in IMAGE_TYPES:
-        content_type = IMAGE_TYPES[ext]
-    elif ext in HTML_EXTENSIONS:
-        content_type = "text/html; charset=utf-8"
-    else:
-        content_type = "application/octet-stream"
+    name = os.path.basename(member_path.split("?")[0])
+    content_type, inline = _decide_content_type(name, data, cfg)
     headers = {
         "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": 'inline; filename="%s"'
-                                % _safe_filename(os.path.basename(member_path)),
+        "Content-Disposition": '%s; filename="%s"' % (
+            "inline" if inline else "attachment", _safe_filename(name)),
     }
     if content_type.startswith("text/html"):
         headers["Content-Security-Policy"] = "sandbox"

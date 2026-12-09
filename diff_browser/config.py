@@ -135,6 +135,13 @@ class Config(object):
         # decompression). When off, double-click opens raw tree URLs and
         # /view redirects to the requested URL.
         self.view_proxy_enabled = _bool(env.get("DIFF_BROWSER_VIEW_PROXY"), True)
+        # Deployment-specific extra extensions served as plain text
+        # (comma-separated), merged into the built-in set. Browsers render
+        # XML natively (application/xml), so .xml is not text/plain.
+        self.extra_text_extensions = {
+            "." + p.strip().lstrip(".").lower()
+            for p in (env.get("DIFF_BROWSER_EXTRA_TEXT_EXTENSIONS") or "").split(",")
+            if p.strip()}
 
         # Fetch guard rails: timeout for tree requests, and byte/line caps.
         # Files larger than the proxy cap are never proxied (the client is

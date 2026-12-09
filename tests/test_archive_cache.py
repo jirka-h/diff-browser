@@ -46,6 +46,9 @@ def _fixture_tar_bytes():
         add("RawData/PS/results.txt", b"alpha\nbeta\n", 1000)
         add("RawData/PS/mpstat.log", b"cpu usage here\n" * 100, 1001)
         add("RawData/PS/trace.ascii", b"  ascii art\n", 1005)
+        add("RawData/Config/sys/shmem_enabled", b"1\n", 1008)
+        add("RawData/Config/sys/binary_blob", b"\x00\x01\x02\xff\xfe", 1009)
+        add("RawData/Config/data.xml", b"<r><x/></r>\n", 1010)
         add("RawData/PS/kernel.config", b"CONFIG_FOO=y\n", 1006)
         add("RawData/PS/probe.stp", b"probe begin { } end\n", 1007)
         add("RawData/summary.txt", b"the summary\n", 1002)
@@ -124,7 +127,7 @@ class ArchiveCacheTest(AppTestBase):
         self.assertEqual(root[0]["type"], ac.TYPE_DIR)
         raw = store.list_dir(ARCHIVE_URL, "RawData")
         self.assertEqual([e["name"] for e in raw],
-                         ["PS", "empty.txt", "summary.txt"])
+                         ["Config", "PS", "empty.txt", "summary.txt"])
         by_name = {e["name"]: e for e in raw}
         self.assertEqual(by_name["PS"]["type"], ac.TYPE_DIR)
         self.assertEqual(by_name["summary.txt"]["type"], ac.TYPE_FILE)
