@@ -393,9 +393,11 @@
         const a = document.createElement("a");
         a.textContent = (item.is_dir ? "📁 " : item.symlink ? "⛓ "
                         : isArchive ? "📦 " : "📄 ") + item.name;
-        a.title = isArchive
-            ? item.name + " (double-click to browse inside this archive)"
-            : item.name;
+        a.title = item.name + (
+            isArchive ? " (double-click to browse inside this archive)"
+            : item.symlink ? " (dead link: target not captured)"
+            : !item.is_dir ? " (double-click to open in the viewer)"
+            : "");
         // Selection and navigation are row-level so the click target spans
         // the whole line (name, size and date columns), as it did before
         // the metadata columns were added; the per-row copy/short-link
