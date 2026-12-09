@@ -120,12 +120,14 @@ class Config(object):
 
         # In-archive browsing (RawData.tar.xz): the archive cache keeps the
         # decompressed plain tar and serves members by seek. Caps follow
-        # the ticket's triage (worst case observed: 13.7 MB compressed /
-        # ~109 MB uncompressed / ~4.3k members).
+        # the observed trees: RawData.tar.xz up to 13.7 MB compressed /
+        # ~109 MB uncompressed / ~4.3k members; the nested sysfs snapshot
+        # archives inside it (devices.tar.xz, topology-archive.tar.bz2)
+        # carry 62-65k members, so the member-count guard sits above that.
         self.archive_max_uncompressed = _int(
             env.get("DIFF_BROWSER_ARCHIVE_MAX_UNCOMPRESSED"), 2 * 1024 ** 3)
         self.archive_max_members = _int(
-            env.get("DIFF_BROWSER_ARCHIVE_MAX_MEMBERS"), 50000)
+            env.get("DIFF_BROWSER_ARCHIVE_MAX_MEMBERS"), 100000)
         self.archive_ttl = _int(env.get("DIFF_BROWSER_ARCHIVE_TTL"),
                                 7 * 24 * 3600)
         self.archive_cache_max = _int(

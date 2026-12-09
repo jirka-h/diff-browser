@@ -101,7 +101,7 @@ file in the working directory (see [`.env.example`](.env.example)).
 | `DIFF_BROWSER_DIFFOSCOPE_ARCHIVE_SAVED_LINES` | `20` | Lines saved per diff block for whole-archive comparisons; keeps wide per-CPU logs from dominating |
 | `DIFF_BROWSER_DIFFOSCOPE_EXCLUDE` | unset | Comma-separated member globs to exclude (e.g. huge sysfs snapshot archives embedded in result trees) |
 | `DIFF_BROWSER_ARCHIVE_MAX_UNCOMPRESSED` | `2147483648` | Archive-bomb guard: decompressed size cap per archive |
-| `DIFF_BROWSER_ARCHIVE_MAX_MEMBERS` | `50000` | Member-count cap per archive |
+| `DIFF_BROWSER_ARCHIVE_MAX_MEMBERS` | `100000` | Member-count cap per archive (nested snapshot archives carry ~65k) |
 | `DIFF_BROWSER_ARCHIVE_TTL` | `604800` | Seconds since last use before an archive is evicted |
 | `DIFF_BROWSER_ARCHIVE_CACHE_MAX` | `10737418240` | Total archive-cache size cap (LRU) |
 
