@@ -24,6 +24,50 @@ import diff_browser  # noqa: E402
 
 ARCHIVE1 = TREE + "runs/uuid1/RawData.tar.xz"
 ARCHIVE2 = TREE + "runs/uuid2/RawData.tar.xz"
+NESTED1 = TREE + "runs/nest1/RawData.tar.xz"
+NESTED2 = TREE + "runs/nest2/RawData.tar.xz"
+
+
+def _nested_fixture(topo_text):
+    """outer RawData.tar.xz containing Config/topology-archive.tar.bz2,
+    which itself contains a member tree (the user's real layout)."""
+    inner = io.BytesIO()
+    with tarfile.open(fileobj=inner, mode="w:bz2") as tar:
+        def add(name, data, mtime):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            info.mtime = mtime
+            tar.addfile(info, io.BytesIO(data))
+        d = tarfile.TarInfo("nodes")
+        d.type = tarfile.DIRTYPE
+        d.mtime = 10
+        tar.addfile(d)
+        add("nodes/node0/cpulist", b"0-63\n", 11)
+        add("nodes/node1/cpulist", b"64-127\n", 12)
+        add("topology.txt", topo_text, 13)
+    outer = io.BytesIO()
+    with tarfile.open(fileobj=outer, mode="w:xz") as tar:
+        info = tarfile.TarInfo("RawData/Config/topology-archive.tar.bz2")
+        blob = inner.getvalue()
+        info.size = len(blob)
+        info.mtime = 20
+        tar.addfile(info, io.BytesIO(blob))
+        info = tarfile.TarInfo("RawData/summary.txt")
+        data = b"outer summary\n"
+        info.size = len(data)
+        info.mtime = 21
+        tar.addfile(info, io.BytesIO(data))
+    return outer.getvalue()
+
+
+def _nested_member_url(outer, inner_path, member):
+    """Member URL of a member INSIDE a nested archive: the archive param
+    is itself the nested archive's member URL."""
+    inner_url = "/member?archive=%s&path=%s" % (
+        quote(outer, safe=""), quote("RawData/Config/topology-archive.tar.bz2",
+                                     safe=""))
+    return "/member?archive=%s&path=%s" % (quote(inner_url, safe=""),
+                                            quote(member, safe=""))
 
 
 def _second_fixture():
@@ -58,6 +102,10 @@ class ArchiveBrowsingTest(AppTestBase):
         self.adapter.register(ARCHIVE1, _fixture_tar_bytes(),
                               content_type="application/x-xz")
         self.adapter.register(ARCHIVE2, _second_fixture(),
+                              content_type="application/x-xz")
+        self.adapter.register(NESTED1, _nested_fixture(b"topo one\n"),
+                              content_type="application/x-xz")
+        self.adapter.register(NESTED2, _nested_fixture(b"topo two\n"),
                               content_type="application/x-xz")
         self.app = diff_browser.create_app(
             make_config(DIFF_BROWSER_CACHE_DIR=self.tmp.name))
@@ -183,6 +231,58 @@ class ArchiveBrowsingTest(AppTestBase):
         resp = client.get(_member_url(url, "RawData/x/data.weird"))
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(resp.headers["Content-Type"].startswith("text/plain"))
+
+    def test_nested_archive_listing(self):
+        # The user's case: topology-archive.tar.bz2 inside RawData.tar.xz.
+        path = "/runs/nest1/RawData.tar.xz!/RawData/Config/topology-archive.tar.bz2!"
+        resp = self.client.get("/list", query_string={"path": path})
+        self.assertEqual(resp.status_code, 200)
+        entries = resp.get_json()
+        self.assertEqual([e["name"] for e in entries],
+                         ["nodes", "topology.txt"])
+        self.assertTrue(entries[0]["is_dir"])
+        self.assertEqual(entries[0]["path"], path + "/nodes/")
+        e = entries[1]
+        self.assertFalse(e["is_dir"])
+        self.assertEqual(e["size_bytes"], len("topo one\n"))
+        # The archive param is itself the nested archive's member URL
+        # (path-absolute, quoted).
+        self.assertTrue(
+            e["full_url"].startswith("member?archive=%2Fmember%3F"))
+
+        resp = self.client.get(
+            "/list", query_string={"path": path + "/nodes/node0/"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual([e["name"] for e in resp.get_json()], ["cpulist"])
+
+    def test_nested_member_serving_and_diff(self):
+        url1 = _nested_member_url(NESTED1, "", "topology.txt")
+        url2 = _nested_member_url(NESTED2, "", "topology.txt")
+        resp = self.client.get(url1)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data, b"topo one\n")
+        resp = self.client.get("/diff?url1=%s&url2=%s"
+                               % (quote(url1, safe=""), quote(url2, safe="")))
+        self.assertEqual(resp.status_code, 200)
+        # difflib escapes spaces in its table; assert on the diff marks.
+        self.assertIn(b"diff_sub", resp.data)
+        self.assertIn(b"diff_add", resp.data)
+
+    def test_nested_chain_outside_tree_rejected(self):
+        # A member URL whose nested archive resolves outside the tree.
+        evil_inner = "/member?archive=%s&path=x.tar.bz2" % quote(
+            "https://evil.example.com/a.tar.xz", safe="")
+        url = "/member?archive=%s&path=whatever" % quote(evil_inner, safe="")
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 400)
+
+    def test_nested_depth_cap(self):
+        path = "/runs/nest1/RawData.tar.xz"
+        for _ in range(6):
+            path += "!/RawData/Config/topology-archive.tar.bz2"
+        resp = self.client.get("/list", query_string={"path": path})
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("nesting", resp.get_json()["error"])
 
     def test_member_rejects_outside_tree_archive(self):
         resp = self.client.get(_member_url("https://evil.example.com/a.tar.xz",

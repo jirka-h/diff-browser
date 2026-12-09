@@ -48,6 +48,7 @@ from .content import sniff_is_text as _sniff_is_text
 from .diffing import make_side_by_side
 from .fetch import (
     TreeFetchError,
+    archive_source_allowed,
     fetch_content,
     fetch_content_text,
     fetch_tree_response,
@@ -173,14 +174,56 @@ def _member_entry(cfg, archive_subpath, archive_url, member_dir, entry):
     return item
 
 
+MAX_ARCHIVE_NESTING = 5
+
+
+def _archive_source_url(cfg, archive_subpath):
+    """Source URL of the innermost archive in a '!'-chain: the tree URL
+    for the outer archive, a member URL (served from the enclosing
+    archive's cache) for each nested level."""
+    head, _, chain = archive_subpath.partition("!")
+    url = cfg.tree_url + head.lstrip("/")
+    # filter(None, ...): a chain-less path yields partition's empty string,
+    # and "".split("!") is [""] -- one bogus nesting level.
+    for member_path in filter(None, chain.split("!")):
+        # Leading slash: a path-absolute member URL, valid input for
+        # fetch_content and the /member endpoint alike.
+        url = "/member?archive=%s&path=%s" % (
+            quote(url, safe=""),
+            quote(archive_cache_mod.normalized_member_name(member_path),
+                  safe=""))
+    return url
+
+
 def _list_archive_dir(cfg, subpath):
-    """List a directory inside an archive for /list: the subpath crosses
-    into an archive at '!', e.g. /sched/.../uuid/RawData.tar.xz!/PS."""
-    archive_subpath, _, member_dir = subpath.partition("!")
-    archive_url = cfg.tree_url + archive_subpath.lstrip("/")
-    if not archive_cache_mod.is_supported_archive(archive_url):
-        return jsonify({"error": "Not a browsable archive (.tar.xz, .tar.gz, "
-                                 ".tar): %s" % archive_subpath}), 400
+    """List a directory inside an archive for /list. The subpath crosses
+    into archives at each '!': /sched/.../RawData.tar.xz!/PS lists the
+    outer archive; .../RawData.tar.xz!/Config/inner.tar.bz2!/x lists a
+    nested archive (the inner archive is cached like any other, keyed by
+    its member URL)."""
+    # Split at the LAST '!': everything before it identifies the archive
+    # (possibly itself nested), everything after is the member directory.
+    archive_subpath, _, member_dir = subpath.rpartition("!")
+    if not archive_subpath:
+        return jsonify({"error": "Malformed archive path"}), 400
+    levels = archive_subpath.count("!") + 1
+    if levels > MAX_ARCHIVE_NESTING:
+        return jsonify({"error": "Archive nesting deeper than %d levels "
+                                 "is not supported" % MAX_ARCHIVE_NESTING}), 400
+    # Every level must be a supported archive: the outer by tree URL, the
+    # nested ones by their member paths.
+    outer_url = cfg.tree_url + archive_subpath.split("!")[0].lstrip("/")
+    if not archive_cache_mod.is_supported_archive(outer_url):
+        return jsonify({"error": "Not a browsable archive (.tar.xz, "
+                                 ".tar.gz, .tar.bz2, .tar): %s"
+                                 % archive_subpath.split("!")[0]}), 400
+    for member_path in archive_subpath.split("!")[1:]:
+        if not archive_cache_mod.normalized_member_name(member_path).lower().endswith(
+                archive_cache_mod.SUPPORTED_SUFFIXES):
+            return jsonify({"error": "Not a browsable archive (.tar.xz, "
+                                     ".tar.gz, .tar.bz2, .tar): %s"
+                                     % member_path}), 400
+    archive_url = _archive_source_url(cfg, archive_subpath)
     store = archive_cache_mod.ArchiveStore(cfg)
     try:
         entries = store.list_dir(archive_url,
@@ -581,7 +624,7 @@ def member_file():
         return render_template("error.html", title="Member",
                                message="No results tree configured "
                                        "(set DIFF_BROWSER_TREE_URL)."), 503
-    if not is_under_tree(archive_url, cfg.tree_url):
+    if not archive_source_allowed(archive_url, cfg):
         return render_template("error.html", title="Member",
                                message="Archive URL is not under the "
                                        "configured results tree."), 400

@@ -119,7 +119,11 @@ def parse_member_url(url):
         parsed = urlparse(url)
     except ValueError:
         return None
-    if not parsed.path.rstrip("/").endswith("/member"):
+    path = parsed.path.rstrip("/")
+    # Absolute-path (/app-base/member) and relative (member?...) forms
+    # both appear: the frontend prefixes the app base, nested archive
+    # source URLs may be built relative.
+    if path != "member" and not path.endswith("/member"):
         return None
     params = parse_qs(parsed.query)
     if "archive" not in params or "path" not in params:
@@ -127,14 +131,34 @@ def parse_member_url(url):
     return params["archive"][0], params["path"][0]
 
 
+def archive_chain_base(url, max_depth=5):
+    """The base (tree) URL of a possibly-nested member URL chain: member
+    URLs whose archive is itself a member URL resolve recursively. None
+    when the chain is deeper than max_depth."""
+    for _ in range(max_depth):
+        member = parse_member_url(url)
+        if member is None:
+            return url
+        url = member[0]
+    return None
+
+
+def archive_source_allowed(url, config):
+    """True when a (possibly nested) archive source URL resolves to an
+    archive under the configured tree root."""
+    base = archive_chain_base(url)
+    return (base is not None and config.tree_configured
+            and is_under_tree(base, config.tree_url))
+
+
 def _read_member(url, config, max_bytes):
     """Exact bytes of one archive member, from the archive cache. The
-    member URL's archive must live under the configured tree root (and
-    the cache's own download enforces it again)."""
+    member URL's archive (possibly itself a nested member URL) must
+    resolve to an archive under the configured tree root."""
     # Late import: archive_cache imports this module.
     from . import archive_cache
     archive_url, member_path = parse_member_url(url)
-    if not is_under_tree(archive_url, config.tree_url):
+    if not archive_source_allowed(archive_url, config):
         raise TreeFetchError(
             "Member URL's archive is not under the configured results "
             "tree: " + archive_url, 400)

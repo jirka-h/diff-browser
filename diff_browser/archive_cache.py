@@ -18,6 +18,7 @@ Layout under <cache>/archives/<sha256(archive-url)>/:
     atime       touched on every use; eviction is TTL + LRU by this
 """
 
+import bz2
 import gzip
 import hashlib
 import json
@@ -27,7 +28,7 @@ import shutil
 import tarfile
 import time
 
-from .fetch import fetch_tree_response
+from .fetch import fetch_content, parse_member_url
 
 
 class ArchiveCacheError(Exception):
@@ -45,7 +46,8 @@ TYPE_LINK = "l"
 TYPE_DIR = "d"
 TYPE_OTHER = "o"  # devices, fifos: listed, never served
 
-SUPPORTED_SUFFIXES = (".tar.xz", ".txz", ".tar.gz", ".tgz", ".tar")
+SUPPORTED_SUFFIXES = (".tar.xz", ".txz", ".tar.gz", ".tgz",
+                       ".tar.bz2", ".tbz2", ".tar")
 
 
 def cache_key(archive_url):
@@ -53,7 +55,10 @@ def cache_key(archive_url):
 
 
 def is_supported_archive(url):
-    path = url.split("?")[0].lower()
+    """True when the URL (a tree URL or a member URL) points at a
+    supported archive: for member URLs the member path decides."""
+    member = parse_member_url(url)
+    path = (member[1] if member is not None else url).split("?")[0].lower()
     return path.endswith(SUPPORTED_SUFFIXES)
 
 
@@ -213,37 +218,29 @@ class ArchiveStore(object):
 
     def _download(self, archive_url, key):
         """Fetch the compressed archive into the cache dir; returns its
-        path. The compressed size is capped at the view proxy cap."""
+        path. The source may be a tree URL or, for nested archives, a
+        member URL served from an outer archive's cache; either way the
+        compressed size is capped at the view proxy cap."""
         dest = os.path.join(self._dir(key), "archive.src")
-        resp = fetch_tree_response(archive_url, self.config,
-                                   max_bytes=self.config.view_max_bytes)
-        try:
-            read = 0
-            with open(dest + ".part", "wb") as f:
-                for chunk in resp.iter_content(chunk_size=64 * 1024):
-                    f.write(chunk)
-                    read += len(chunk)
-                    if read > self.config.view_max_bytes:
-                        raise ArchiveCacheError(
-                            "Archive exceeds the %d byte download cap"
-                            % self.config.view_max_bytes, 413)
-            os.replace(dest + ".part", dest)
-        finally:
-            resp.close()
-            try:
-                os.unlink(dest + ".part")
-            except OSError:
-                pass
+        data = fetch_content(archive_url, self.config,
+                             self.config.view_max_bytes)
+        with open(dest + ".part", "wb") as f:
+            f.write(data)
+        os.replace(dest + ".part", dest)
         return dest
 
     def _decompress(self, key, archive_url, src):
         """Stream-decompress the archive into a plain data.tar, enforcing
         the uncompressed-size cap (archive-bomb guard)."""
-        path = archive_url.split("?")[0].lower()
+        member = parse_member_url(archive_url)
+        path = (member[1] if member is not None
+                else archive_url).split("?")[0].lower()
         if path.endswith((".tar.xz", ".txz")):
             opener = lzma.open
         elif path.endswith((".tar.gz", ".tgz")):
             opener = gzip.open
+        elif path.endswith((".tar.bz2", ".tbz2")):
+            opener = bz2.open
         elif path.endswith(".tar"):
             opener = open
         else:
