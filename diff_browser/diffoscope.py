@@ -34,7 +34,7 @@ import sys
 import time
 from urllib.parse import urlparse
 
-from .fetch import TreeFetchError, fetch_tree_response
+from .fetch import TreeFetchError, fetch_content, parse_member_url
 
 # Keep the cache bounded; each report is tens to hundreds of kilobytes.
 MAX_CACHED_REPORTS = 200
@@ -191,22 +191,17 @@ def _safe_name(url):
 
 def _download(url, config, dest_dir):
     """Fetch one input file into dest_dir under its real name, enforcing
-    the proxy byte cap on the body actually read."""
+    the proxy byte cap. Handles tree URLs and archive-member URLs alike
+    (fetch_content serves members from the archive cache), so rich
+    comparison works on selected members; member URLs are named after the
+    member, keeping the report header readable."""
     os.makedirs(dest_dir, exist_ok=True)
-    dest = os.path.join(dest_dir, _safe_name(url))
-    resp = fetch_tree_response(url, config, max_bytes=config.view_max_bytes)
-    try:
-        read = 0
-        with open(dest, "wb") as f:
-            for chunk in resp.iter_content(chunk_size=64 * 1024):
-                f.write(chunk)
-                read += len(chunk)
-                if read > config.view_max_bytes:
-                    raise TreeFetchError(
-                        "File exceeds the %d byte limit: %s"
-                        % (config.view_max_bytes, url), 413)
-    finally:
-        resp.close()
+    member = parse_member_url(url)
+    name = (os.path.basename(member[1]) if member else _safe_name(url))
+    dest = os.path.join(dest_dir, name)
+    data = fetch_content(url, config, config.view_max_bytes)
+    with open(dest, "wb") as f:
+        f.write(data)
     return dest
 
 

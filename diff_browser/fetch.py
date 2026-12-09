@@ -8,7 +8,7 @@ into an open proxy (SSRF). Every fetch therefore goes through
 fetch_tree_response(), which requires the URL to live under the configured
 tree root.
 """
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import requests
 
@@ -90,3 +90,74 @@ def fetch_tree_text(url, config, max_bytes):
         return b"".join(chunks).decode("utf-8", errors="replace")
     finally:
         resp.close()
+
+
+def fetch_tree_bytes(url, config, max_bytes):
+    """Fetch url as raw bytes, enforcing max_bytes on the body actually
+    read. Unlike fetch_tree_text nothing is decoded: binary-exact."""
+    resp = fetch_tree_response(url, config, max_bytes=max_bytes)
+    try:
+        chunks = []
+        read = 0
+        for chunk in resp.iter_content(chunk_size=64 * 1024):
+            chunks.append(chunk)
+            read += len(chunk)
+            if read > max_bytes:
+                raise TreeFetchError(
+                    "File exceeds the %d byte limit: %s" % (max_bytes, url), 413)
+        return b"".join(chunks)
+    finally:
+        resp.close()
+
+
+def parse_member_url(url):
+    """(archive_url, member_path) if url is one of the app's member URLs
+    ('.../member?archive=<quoted tree url>&path=<member>'), else None.
+    The archive URL is validated against the tree root by the caller (and
+    again, at download time, by fetch_tree_response)."""
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return None
+    if not parsed.path.rstrip("/").endswith("/member"):
+        return None
+    params = parse_qs(parsed.query)
+    if "archive" not in params or "path" not in params:
+        return None
+    return params["archive"][0], params["path"][0]
+
+
+def _read_member(url, config, max_bytes):
+    """Exact bytes of one archive member, from the archive cache. The
+    member URL's archive must live under the configured tree root (and
+    the cache's own download enforces it again)."""
+    # Late import: archive_cache imports this module.
+    from . import archive_cache
+    archive_url, member_path = parse_member_url(url)
+    if not is_under_tree(archive_url, config.tree_url):
+        raise TreeFetchError(
+            "Member URL's archive is not under the configured results "
+            "tree: " + archive_url, 400)
+    data, _mtime = archive_cache.ArchiveStore(config).read_member(
+        archive_url, member_path)
+    if len(data) > max_bytes:
+        raise TreeFetchError(
+            "Member exceeds the %d byte limit: %s" % (max_bytes, url), 413)
+    return data
+
+
+def fetch_content(url, config, max_bytes):
+    """Binary-exact bytes of a tree URL or an app member URL (an archive
+    member served from the archive cache)."""
+    if parse_member_url(url) is not None:
+        return _read_member(url, config, max_bytes)
+    return fetch_tree_bytes(url, config, max_bytes)
+
+
+def fetch_content_text(url, config, max_bytes):
+    """Text (utf-8, unparseable bytes replaced) of a tree URL or an app
+    member URL."""
+    if parse_member_url(url) is not None:
+        return _read_member(url, config, max_bytes).decode(
+            "utf-8", errors="replace")
+    return fetch_tree_text(url, config, max_bytes)

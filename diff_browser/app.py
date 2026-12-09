@@ -24,7 +24,8 @@ import html
 import io
 import os
 import re
-from urllib.parse import urlparse
+from datetime import datetime, timezone
+from urllib.parse import quote, urlparse
 
 import requests
 from flask import (
@@ -38,11 +39,19 @@ from flask import (
     request,
 )
 
+from . import archive_cache as archive_cache_mod
 from . import diffoscope as diffoscope_mod
 from . import shortener as shortener_mod
 from .config import Config
 from .diffing import make_side_by_side
-from .fetch import TreeFetchError, fetch_tree_response, fetch_tree_text, is_under_tree
+from .fetch import (
+    TreeFetchError,
+    fetch_content,
+    fetch_content_text,
+    fetch_tree_response,
+    is_under_tree,
+    parse_member_url,
+)
 from .listing import normalize_subpath, parse_autoindex
 
 views = Blueprint("views", __name__)
@@ -93,6 +102,69 @@ def index():
     })
 
 
+def _human_size(n):
+    """Apache-style human size for member listings ('16', '3.0K')."""
+    if n is None:
+        return None
+    for unit, threshold in (("", 1024), ("K", 1024 ** 2), ("M", 1024 ** 3),
+                            ("G", 1024 ** 4)):
+        if n < threshold:
+            return "%d" % n if unit == "" else "%.1f%s" % (n / (threshold / 1024), unit)
+    return "%.1fT" % (n / (1024 ** 4))
+
+
+def _member_entry(cfg, archive_subpath, archive_url, member_dir, entry):
+    """/list JSON entry for one archive member, in the same shape as
+    tree entries (so every frontend feature works unchanged). Member
+    files carry a relative app URL ('member?...') the frontend prefixes
+    with the app base; copy/shortlink buttons are disabled for them."""
+    name = entry["name"]
+    path = archive_subpath + "!" + member_dir + name
+    is_dir = entry["type"] == archive_cache_mod.TYPE_DIR
+    item = {
+        "name": name,
+        "path": path + ("/" if is_dir else ""),
+        "is_dir": is_dir,
+        "full_url": None,
+        "size_bytes": None if is_dir else entry["size"],
+        "size_human": None if is_dir else _human_size(entry["size"]),
+        # UTC, deterministic across hosts (tar mtimes are epoch-based;
+        # the tree's own listings render in the server's zone).
+        "mtime": (datetime.fromtimestamp(
+            entry["mtime"], tz=timezone.utc).replace(tzinfo=None).isoformat(
+            timespec="minutes") if entry["mtime"] else None),
+    }
+    if entry["type"] == archive_cache_mod.TYPE_FILE:
+        item["full_url"] = "member?archive=%s&path=%s" % (
+            quote(archive_url, safe=""),
+            quote(archive_cache_mod.normalized_member_name(
+                member_dir + name), safe=""))
+    else:
+        item["symlink"] = entry["type"] == archive_cache_mod.TYPE_LINK
+    return item
+
+
+def _list_archive_dir(cfg, subpath):
+    """List a directory inside an archive for /list: the subpath crosses
+    into an archive at '!', e.g. /sched/.../uuid/RawData.tar.xz!/PS."""
+    archive_subpath, _, member_dir = subpath.partition("!")
+    archive_url = cfg.tree_url + archive_subpath.lstrip("/")
+    if not archive_cache_mod.is_supported_archive(archive_url):
+        return jsonify({"error": "Not a browsable archive (.tar.xz, .tar.gz, "
+                                 ".tar): %s" % archive_subpath}), 400
+    store = archive_cache_mod.ArchiveStore(cfg)
+    try:
+        entries = store.list_dir(archive_url,
+                                 archive_cache_mod.normalized_member_name(member_dir))
+    except archive_cache_mod.ArchiveCacheError as e:
+        current_app.logger.warning("Listing %s failed: %s", subpath, e)
+        return jsonify({"error": str(e)}), e.status
+    return jsonify([_member_entry(cfg, archive_subpath, archive_url,
+                                  archive_cache_mod.normalized_member_name(member_dir) + "/",
+                                  entry)
+                    for entry in entries])
+
+
 @views.route("/list")
 def list_files():
     cfg = _config()
@@ -100,6 +172,11 @@ def list_files():
         return jsonify({"error": "No results tree configured "
                                  "(set DIFF_BROWSER_TREE_URL)"}), 503
     subpath = normalize_subpath(request.args.get("path", ""))
+    # Paths containing '!' cross into an archive (KPQ-3328): the part
+    # before '!' is the archive's tree path, the part after is a member
+    # directory. Listed from the archive index, not scraped.
+    if "!" in subpath:
+        return _list_archive_dir(cfg, subpath)
     # Directories carry a trailing slash so the next listing concatenates
     # cleanly; lstrip('/') keeps the tree URL free of double slashes.
     fetch_subpath = subpath if not subpath or subpath.endswith("/") else subpath + "/"
@@ -129,8 +206,8 @@ def diff_files():
             "error.html", title="Diff",
             message="Missing 'url1' or 'url2' parameter."), 400
     try:
-        text1 = fetch_tree_text(url1, cfg, cfg.diff_max_bytes)
-        text2 = fetch_tree_text(url2, cfg, cfg.diff_max_bytes)
+        text1 = fetch_content_text(url1, cfg, cfg.diff_max_bytes)
+        text2 = fetch_content_text(url2, cfg, cfg.diff_max_bytes)
     except TreeFetchError as e:
         return render_template("error.html", title="Diff",
                                message=str(e)), e.status
@@ -153,6 +230,62 @@ def diff_files():
                            notice=None, diffoscope_available=rich)
 
 
+def _view_member(url, cfg):
+    """/view for an archive member: bytes from the archive cache, the same
+    content-type rules as tree files (text forcing, .gz decompression with
+    the inner name deciding the type)."""
+    try:
+        data = fetch_content(url, cfg, cfg.view_max_bytes)
+    except TreeFetchError as e:
+        return render_template("error.html", title="View",
+                               message=str(e)), e.status
+    member_path = parse_member_url(url)[1]
+    name = os.path.basename(member_path.split("?")[0])
+    root, ext = os.path.splitext(name)
+    ext = ext.lower()
+    if ext == ".gz":
+        inner = root
+        iroot, iext = os.path.splitext(inner)
+        iext = iext.lower()
+        if iext in TEXT_EXTENSIONS:
+            content_type = "text/plain; charset=utf-8"
+        elif iext in HTML_EXTENSIONS:
+            content_type = "text/html; charset=utf-8"
+        elif iext in IMAGE_TYPES:
+            content_type = IMAGE_TYPES[iext]
+        else:
+            content_type = "application/octet-stream"
+        try:
+            import gzip as gzip_mod
+            data = gzip_mod.decompress(data)
+        except OSError:
+            return render_template("error.html", title="View",
+                                   message="Not a valid gzip member."), 400
+        if len(data) > cfg.view_max_bytes:
+            return render_template(
+                "error.html", title="View",
+                message="Decompressed content exceeds the %d byte proxy "
+                        "limit." % cfg.view_max_bytes), 413
+        name = inner
+    elif ext in TEXT_EXTENSIONS:
+        content_type = "text/plain; charset=utf-8"
+    elif ext in IMAGE_TYPES:
+        content_type = IMAGE_TYPES[ext]
+    elif ext in HTML_EXTENSIONS:
+        content_type = "text/html; charset=utf-8"
+    else:
+        content_type = "application/octet-stream"
+    inline = content_type != "application/octet-stream"
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": '%s; filename="%s"' % (
+            "inline" if inline else "attachment", _safe_filename(name)),
+    }
+    if content_type.startswith("text/html"):
+        headers["Content-Security-Policy"] = "sandbox"
+    return Response(data, content_type=content_type, headers=headers)
+
+
 @views.route("/view")
 def view_file():
     cfg = _config()
@@ -164,6 +297,12 @@ def view_file():
         return render_template("error.html", title="View",
                                message="No results tree configured "
                                        "(set DIFF_BROWSER_TREE_URL)."), 503
+    if parse_member_url(url) is not None:
+        # Archive members are validated through their archive (which must
+        # live under the tree), not by the URL itself.
+        if not cfg.view_proxy_enabled:
+            return redirect(url)
+        return _view_member(url, cfg)
     if not is_under_tree(url, cfg.tree_url):
         # Never become an open proxy: only tree URLs may be fetched.
         return render_template("error.html", title="View",
@@ -340,7 +479,12 @@ def diffoscope_compare():
         return render_template("error.html", title="Diffoscope",
                                message="No results tree configured "
                                        "(set DIFF_BROWSER_TREE_URL)."), 503
-    if not (is_under_tree(url1, cfg.tree_url) and is_under_tree(url2, cfg.tree_url)):
+    def _fetchable(u):
+        # Member URLs are validated through their archive; tree URLs by
+        # the tree root.
+        return parse_member_url(u) is not None or is_under_tree(u, cfg.tree_url)
+
+    if not (_fetchable(url1) and _fetchable(url2)):
         return render_template("error.html", title="Diffoscope",
                                message="URL is not under the configured "
                                        "results tree."), 400
@@ -359,6 +503,55 @@ def diffoscope_compare():
                             "running" if state == "running" else "started",
                             url1, url2)
     return render_template("diffoscope_waiting.html", url1=url1, url2=url2), 202
+
+
+@views.route("/member")
+def member_file():
+    """Serve one regular-file member of a cached archive (KPQ-3328).
+
+    The archive parameter must point into the configured tree; content is
+    read by seeking into the cached plain tar. Symlinks and directories
+    are not served (404): browsing lists them, but they have no content
+    of their own."""
+    cfg = _config()
+    archive_url = request.args.get("archive", "")
+    member_path = request.args.get("path", "")
+    if not archive_url or not member_path:
+        return render_template("error.html", title="Member",
+                               message="Missing 'archive' or 'path' "
+                                       "parameter."), 400
+    if not cfg.tree_configured:
+        return render_template("error.html", title="Member",
+                               message="No results tree configured "
+                                       "(set DIFF_BROWSER_TREE_URL)."), 503
+    if not is_under_tree(archive_url, cfg.tree_url):
+        return render_template("error.html", title="Member",
+                               message="Archive URL is not under the "
+                                       "configured results tree."), 400
+    store = archive_cache_mod.ArchiveStore(cfg)
+    try:
+        data, _mtime = store.read_member(archive_url, member_path)
+    except archive_cache_mod.ArchiveCacheError as e:
+        return render_template("error.html", title="Member",
+                               message=str(e)), e.status
+    root, ext = os.path.splitext(member_path.split("?")[0])
+    ext = ext.lower()
+    if ext in TEXT_EXTENSIONS:
+        content_type = "text/plain; charset=utf-8"
+    elif ext in IMAGE_TYPES:
+        content_type = IMAGE_TYPES[ext]
+    elif ext in HTML_EXTENSIONS:
+        content_type = "text/html; charset=utf-8"
+    else:
+        content_type = "application/octet-stream"
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": 'inline; filename="%s"'
+                                % _safe_filename(os.path.basename(member_path)),
+    }
+    if content_type.startswith("text/html"):
+        headers["Content-Security-Policy"] = "sandbox"
+    return Response(data, content_type=content_type, headers=headers)
 
 
 @views.route("/image-compare")
@@ -410,6 +603,12 @@ def create_app(config=None):
     app = Flask(__name__)
     app.config["DIFF_BROWSER"] = config if config is not None else Config()
     app.register_blueprint(views)
+    # Remove archive-cache builds left incomplete by a crash or restart.
+    try:
+        archive_cache_mod.ArchiveStore(
+            app.config["DIFF_BROWSER"]).cleanup_startup()
+    except OSError as e:
+        app.logger.warning("Archive cache startup cleanup failed: %s", e)
     return app
 
 
