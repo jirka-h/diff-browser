@@ -454,19 +454,24 @@
         // Rich-text anchor name: bare name for files, "<name> dir" for
         // directories so a pasted link says what it points at.
         const itemLinkName = item.is_dir ? item.name + " dir" : item.name;
+        // The copy button only exists outside archives (member URLs are
+        // not shareable), so its setup is guarded like the short-link
+        // button's below.
         const itemCopyBtn = isMember ? null : document.createElement("button");
-        itemCopyBtn.className = "list-icon-btn";
-        itemCopyBtn.title = "Copy as a rich-text link named after this entry (right-click: plain URL)";
-        itemCopyBtn.textContent = "📋";
-        itemCopyBtn.onclick = (e) => {
-          e.stopPropagation();
-          copyLink(item.full_url, itemLinkName, itemCopyBtn);
-        };
-        itemCopyBtn.oncontextmenu = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          copyText(item.full_url, itemCopyBtn);
-        };
+        if (itemCopyBtn) {
+          itemCopyBtn.className = "list-icon-btn";
+          itemCopyBtn.title = "Copy as a rich-text link named after this entry (right-click: plain URL)";
+          itemCopyBtn.textContent = "📋";
+          itemCopyBtn.onclick = (e) => {
+            e.stopPropagation();
+            copyLink(item.full_url, itemLinkName, itemCopyBtn);
+          };
+          itemCopyBtn.oncontextmenu = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            copyText(item.full_url, itemCopyBtn);
+          };
+        }
         // The short-link button only exists when a shortener is configured.
         const itemShortBtn = (isMember || !shortenerEnabled) ? null : document.createElement("button");
         if (itemShortBtn) {
