@@ -58,7 +58,11 @@ pre.file-content {
   overflow: auto;
   max-height: 75vh;
   white-space: pre;
-  margin: 0.6em 0;
+  /* Size to the content and center: small identical files read as a
+     compact centered block; large ones fill the width and scroll. */
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.6em auto;
 }
 .notice {
   background: #fffbe6;
@@ -68,13 +72,19 @@ pre.file-content {
   font-size: 0.9em;
 }
 
-/* difflib.HtmlDiff table (classes come from the stdlib output). */
+/* difflib.HtmlDiff table (classes come from the stdlib output).
+   Content-sized up to the full viewer width, centered when smaller:
+   wide files (test_properties.txt-style long lines) use the whole
+   screen, small ones do not stretch into an empty landscape. */
 table.diff {
   border-collapse: collapse;
   background: #fff;
   border: 1px solid #ddd;
   font-family: monospace;
   font-size: 0.78em;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
 }
 table.diff th {
   font-family: -apple-system, Segoe UI, Roboto, sans-serif;
@@ -88,7 +98,11 @@ table.diff td {
   padding: 0 0.4em;
   vertical-align: top;
   white-space: pre-wrap;
-  word-break: break-all;
+  /* overflow-wrap (unlike word-break: break-all) does not collapse the
+     cells' intrinsic widths, so the table actually grows to fit long
+     lines up to the viewport; long unbreakable tokens still wrap once a
+     column is width-constrained. */
+  overflow-wrap: break-word;
 }
 td.diff_header, th.diff_header {
   color: #999;
