@@ -175,28 +175,26 @@ class ViewRouteTest(AppTestBase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.headers["Content-Type"], "image/png")
 
-    def test_html_served_unsandboxed(self):
-        # Tree pages are already script-executable at their canonical URL
-        # on the same host; a CSP sandbox on the proxy path only broke
-        # JS-driven pages (gallery black screens). Type honesty stays via
-        # nosniff, and archive members keep the stricter policy.
+    def test_html_redirects_to_canonical_url(self):
+        # HTML pages are compound documents (the gallery viewer is an
+        # autoindex scraper driven by location.href); they cannot be
+        # proxied under the app URL and render as a black screen. /view
+        # redirects them to the canonical tree URL, where they work.
         self.adapter.register(TREE + "a/gallery.html", b"<html><script>x</script>",
                               content_type="text/html")
         resp = self._app().test_client().get("/view?url=" + TREE + "a/gallery.html")
-        self.assertEqual(resp.status_code, 200)
-        self.assertNotIn("Content-Security-Policy", resp.headers)
-        self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.headers["Location"], TREE + "a/gallery.html")
 
-    def test_gz_transfer_decoded(self):
-        # Server with 'AddEncoding gzip .gz': body arrives decoded with the
-        # inner type; /view relays it.
+    def test_gz_with_html_inner_redirects_to_canonical(self):
+        # gallery.html.gz decodes to a location-driven HTML app; /view
+        # hands it to the canonical URL before fetching anything.
         self.adapter.register(TREE + "a/gallery.html.gz", b"<html>gallery",
                               content_type="text/html; charset=UTF-8",
                               encoding="gzip")
         resp = self._app().test_client().get("/view?url=" + TREE + "a/gallery.html.gz")
-        self.assertEqual(resp.status_code, 200)
-        self.assertTrue(resp.headers["Content-Type"].startswith("text/html"))
-        self.assertIn(b"gallery", resp.data)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.headers["Location"], TREE + "a/gallery.html.gz")
 
     def test_gz_raw_member(self):
         # Server without the rule: raw application/gzip bytes, decompressed

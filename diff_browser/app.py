@@ -377,6 +377,19 @@ def view_file():
     if not cfg.view_proxy_enabled:
         # Proxy disabled: behave exactly like a plain link to the tree.
         return redirect(url)
+    # HTML pages are compound documents and cannot be proxied transparently:
+    # the gallery viewer, for one, is an autoindex scraper that reads
+    # location.href, XHRs that very path and parses the Apache listing for
+    # image links. Under the app's URL those requests hit the app (404s)
+    # and the page renders as a black screen. Send HTML to its canonical
+    # tree URL, where the same document works, fetching nothing.
+    root, ext = os.path.splitext(url.split("?")[0])
+    ext = ext.lower()
+    if ext in HTML_EXTENSIONS:
+        return redirect(url)
+    # endswith needs the extensions as a tuple (HTML_EXTENSIONS is a set).
+    if ext == ".gz" and root.lower().endswith(tuple(HTML_EXTENSIONS)):
+        return redirect(url)
     try:
         resp = fetch_tree_response(url, cfg, max_bytes=cfg.view_max_bytes)
     except TreeFetchError as e:
@@ -491,6 +504,9 @@ def _view_gz(resp, inner_name, cfg, url):
     a gzip bomb cannot exhaust memory."""
     if resp.headers.get("Content-Encoding", "").lower() == "gzip":
         content_type = resp.headers.get("Content-Type") or _inner_content_type(inner_name, cfg)
+        if content_type.startswith("text/html"):
+            resp.close()
+            return redirect(url)
         inline = content_type != "application/octet-stream"
         return _passthrough(resp, content_type, inner_name, inline)
 
