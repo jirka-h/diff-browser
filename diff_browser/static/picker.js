@@ -383,11 +383,19 @@
       }
       appendUpLink();
       LAST_NAMES[side] = new Set(items.map(it => it.name));
-      for (const item of sortItems(items, SORT[side])) {
+      // Rows are built in SORT order; remember each row by entry name so
+      // the auto-selection below can address the rendered row directly:
+      // indexing the unsorted items array against the sorted DOM rows
+      // highlighted the wrong entry whenever the sort is not the raw
+      // order (directories-on-top, date, size).
+      const sortedItems = sortItems(items, SORT[side]);
+      const rowByName = {};
+      for (const item of sortedItems) {
         const row = document.createElement("div");
         row.className = "list-item";
         // Entry name for the client-side filter (see applyFilter).
         row.dataset.name = item.name;
+        rowByName[item.name] = row;
         if (newNames && newNames.has(item.name)) {
           row.classList.add("new-entry");
         }
@@ -537,24 +545,28 @@
       if (PENDING_SELECT[side]) {
         const wanted = PENDING_SELECT[side];
         PENDING_SELECT[side] = null;
-        const hit = items.findIndex(
+        const wantedRow = rowByName[wanted];
+        // Select when the name exists in this listing as a regular,
+        // openable file (directories are navigation; symlinks are dead
+        // links); looked up among the rendered rows so the highlight and
+        // the selection always agree regardless of the active sort.
+        const wantedItem = sortedItems.find(
             (it) => it.name === wanted && it.full_url && !it.is_dir);
-        if (hit >= 0) {
-          const item = items[hit];
-          const absUrl = (item.full_url.indexOf("http") !== 0)
-              ? `${urlBasePath}/${item.full_url}` : item.full_url;
+        if (wantedRow && wantedItem) {
+          const absUrl = (wantedItem.full_url.indexOf("http") !== 0)
+              ? `${urlBasePath}/${wantedItem.full_url}` : wantedItem.full_url;
           const rows = div.getElementsByClassName("list-item");
           for (let i = 0; i < rows.length; i++) {
             rows[i].style.backgroundColor = "";
           }
           if (isBase) {
             baseSelection = absUrl;
-            baseSelectionName = item.name;
+            baseSelectionName = wantedItem.name;
           } else {
             targetSelection = absUrl;
-            targetSelectionName = item.name;
+            targetSelectionName = wantedItem.name;
           }
-          rows[hit].style.backgroundColor = "#cdf";
+          wantedRow.style.backgroundColor = "#cdf";
         }
       }
       applyFilter(side);
