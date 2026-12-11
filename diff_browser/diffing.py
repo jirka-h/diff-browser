@@ -17,11 +17,14 @@ import difflib
 def make_side_by_side(text1, text2, desc1, desc2):
     """Render two texts as a side-by-side HTML diff table.
 
-    Lines are wrapped at 120 columns (result-tree logs often carry very
-    long lines; without wrapping the two-panel table becomes unreadably
-    wide). The returned HTML is a <table class="diff"> fragment; diff.css
-    styles it. difflib HTML-escapes the line content.
+    difflib's own wrapping is DISABLED (wrapcolumn=None): it hard-breaks
+    lines at a fixed column, capping the table at that width (~70% of a
+    wide monitor at the former 120) regardless of the viewer. diff.css
+    does the wrapping instead (pre-wrap + overflow-wrap at the actual
+    viewport width), so wide comparisons use the full screen and small
+    ones shrink and center. The returned HTML is a <table class="diff">
+    fragment; difflib HTML-escapes the line content.
     """
-    differ = difflib.HtmlDiff(tabsize=4, wrapcolumn=120)
+    differ = difflib.HtmlDiff(tabsize=4)
     return differ.make_table(text1.splitlines(), text2.splitlines(),
                              fromdesc=desc1, todesc=desc2, context=False)
