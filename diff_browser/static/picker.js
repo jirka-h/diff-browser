@@ -542,6 +542,7 @@
       // file selected; select the same name in THIS listing when it
       // exists as a regular file, mirroring the selection along with the
       // structure. Consumed whether or not it matches.
+      let pendingSelectRow = null;
       if (PENDING_SELECT[side]) {
         const wanted = PENDING_SELECT[side];
         PENDING_SELECT[side] = null;
@@ -567,9 +568,18 @@
             targetSelectionName = wantedItem.name;
           }
           wantedRow.style.backgroundColor = "#cdf";
+          pendingSelectRow = wantedRow;
         }
       }
       applyFilter(side);
+      // Scroll the auto-selected entry into view (after the filter pass:
+      // a pinned filter can hide it, and then there is nothing to show).
+      if (pendingSelectRow && pendingSelectRow.style.display !== "none") {
+        // Centered rather than nearest so the selection lands mid-list
+        // with context around it; with 'nearest' a below-the-fold hit
+        // would hug the list's bottom edge.
+        pendingSelectRow.scrollIntoView({ block: "center" });
+      }
       if (savedScroll) {
         // Stay where the eye was: a reload must not jump the list to top.
         div.scrollTop = savedScroll;
