@@ -135,9 +135,11 @@ proxies `/diff-browser/` to the app on `127.0.0.1:5001`, with a
 - Every server-side fetch (`/diff`, `/view`) is constrained to the
   configured tree root: the app never fetches arbitrary URLs and cannot
   be used as an open proxy.
-- `/view` serves HTML/SVG with `Content-Security-Policy: sandbox` and
-  adds `X-Content-Type-Options: nosniff`; unknown types are offered as
-  downloads.
+- `/view` and `/member` add `X-Content-Type-Options: nosniff`; unknown
+  types are offered as downloads. Archive-served HTML carries
+  `Content-Security-Policy: sandbox`; tree HTML does not (it is already
+  script-executable at its canonical URL on the same host, and sandboxing
+  only the proxy broke JS-driven pages like gallery.html.gz).
 - Byte and line caps bound proxied and diffed content.
 - The app itself implements no authentication; put it behind whatever
   access control protects your tree (it is read-only by design, but it

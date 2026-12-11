@@ -452,12 +452,13 @@ def _passthrough(resp, content_type, filename, inline):
         "Content-Disposition": '%s; filename="%s"' % (
             "inline" if inline else "attachment", _safe_filename(filename)),
     }
-    # Active content (HTML, SVG) served inline is sandboxed: the tree is
-    # trusted, but this keeps a compromised tree from scripting under this
-    # app's origin. Harmless for text and raster images.
-    if inline and (content_type.startswith("text/html")
-                   or content_type == "image/svg+xml"):
-        headers["Content-Security-Policy"] = "sandbox"
+    # No CSP sandbox here: tree pages (HTML, SVG) are already
+    # script-executable under the same host at their canonical URL (the
+    # browser decodes AddEncoding-gzip galleries there); the app has no
+    # cookies or privileged state. Sandboxing only the proxy path
+    # protected nothing while breaking JS-driven pages (gallery.html.gz
+    # rendered as a black screen). nosniff keeps the type honest;
+    # archive members (/member, _view_member) keep their stricter policy.
     return Response(_stream(resp), content_type=content_type, headers=headers)
 
 
@@ -522,8 +523,8 @@ def _view_gz(resp, inner_name, cfg, url):
         "X-Content-Type-Options": "nosniff",
         "Content-Disposition": 'inline; filename="%s"' % _safe_filename(inner_name),
     }
-    if content_type.startswith("text/html"):
-        headers["Content-Security-Policy"] = "sandbox"
+    # No sandbox for the same reason as _passthrough: the canonical tree
+    # URL serves the same document executable; proxies must not break it.
     current_app.logger.debug("Serving %s decompressed (%d bytes, %s)",
                              url, len(data), content_type)
     return Response(data, content_type=content_type, headers=headers)

@@ -175,12 +175,17 @@ class ViewRouteTest(AppTestBase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.headers["Content-Type"], "image/png")
 
-    def test_html_gets_sandbox_csp(self):
+    def test_html_served_unsandboxed(self):
+        # Tree pages are already script-executable at their canonical URL
+        # on the same host; a CSP sandbox on the proxy path only broke
+        # JS-driven pages (gallery black screens). Type honesty stays via
+        # nosniff, and archive members keep the stricter policy.
         self.adapter.register(TREE + "a/gallery.html", b"<html><script>x</script>",
                               content_type="text/html")
         resp = self._app().test_client().get("/view?url=" + TREE + "a/gallery.html")
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.headers["Content-Security-Policy"], "sandbox")
+        self.assertNotIn("Content-Security-Policy", resp.headers)
+        self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
 
     def test_gz_transfer_decoded(self):
         # Server with 'AddEncoding gzip .gz': body arrives decoded with the
