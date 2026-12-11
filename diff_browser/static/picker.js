@@ -37,6 +37,14 @@
     }
     let baseSelection = null;
     let targetSelection = null;
+    // Entry NAME of the current selection in each panel, kept in parallel
+    // with the URL (used for auto-selection after Apply Structure: the
+    // mirrored panel selects the same file when it exists at the mirrored
+    // path). PENDING_SELECT is a one-shot request consumed by the next
+    // renderListing of that panel.
+    let baseSelectionName = null;
+    let targetSelectionName = null;
+    const PENDING_SELECT = { base: null, target: null };
     let currentBasePath = "";
     let currentTargetPath = "";
     // Navigation history
@@ -413,6 +421,7 @@
             if (isBase) {
               if (baseSelection === absUrl) {
                 baseSelection = null;
+                baseSelectionName = null;
                 row.style.backgroundColor = "";
               } else {
                 const rows = document.getElementById(listId).getElementsByClassName("list-item");
@@ -420,11 +429,13 @@
                   rows[i].style.backgroundColor = "";
                 }
                 baseSelection = absUrl;
+                baseSelectionName = item.name;
                 row.style.backgroundColor = "#cdf";
               }
             } else {
               if (targetSelection === absUrl) {
                 targetSelection = null;
+                targetSelectionName = null;
                 row.style.backgroundColor = "";
               } else {
                 const rows = document.getElementById(listId).getElementsByClassName("list-item");
@@ -432,6 +443,7 @@
                   rows[i].style.backgroundColor = "";
                 }
                 targetSelection = absUrl;
+                targetSelectionName = item.name;
                 row.style.backgroundColor = "#cdf";
               }
             }
@@ -517,6 +529,33 @@
         if (itemCopyBtn) row.appendChild(itemCopyBtn);
         if (itemShortBtn) row.appendChild(itemShortBtn);
         div.appendChild(row);
+      }
+      // One-shot auto-selection (Apply Structure): the other panel had a
+      // file selected; select the same name in THIS listing when it
+      // exists as a regular file, mirroring the selection along with the
+      // structure. Consumed whether or not it matches.
+      if (PENDING_SELECT[side]) {
+        const wanted = PENDING_SELECT[side];
+        PENDING_SELECT[side] = null;
+        const hit = items.findIndex(
+            (it) => it.name === wanted && it.full_url && !it.is_dir);
+        if (hit >= 0) {
+          const item = items[hit];
+          const absUrl = (item.full_url.indexOf("http") !== 0)
+              ? `${urlBasePath}/${item.full_url}` : item.full_url;
+          const rows = div.getElementsByClassName("list-item");
+          for (let i = 0; i < rows.length; i++) {
+            rows[i].style.backgroundColor = "";
+          }
+          if (isBase) {
+            baseSelection = absUrl;
+            baseSelectionName = item.name;
+          } else {
+            targetSelection = absUrl;
+            targetSelectionName = item.name;
+          }
+          rows[hit].style.backgroundColor = "#cdf";
+        }
       }
       applyFilter(side);
       if (savedScroll) {
@@ -730,6 +769,10 @@
     document.getElementById("sync-structure-base-btn").onclick = () => {
       const baseData = extractUuidAndPaths(currentBasePath);
       const targetData = extractUuidAndPaths(currentTargetPath);
+      // Mirror Target's file selection along with its structure.
+      if (targetSelectionName) {
+        PENDING_SELECT.base = targetSelectionName;
+      }
       if (baseData.uuid && targetData.uuid) {
         const newBasePath = baseData.pathBeforeUuid + baseData.uuid + "/";
         // Handle empty or non-existent pathAfterUuid
@@ -745,6 +788,12 @@
     document.getElementById("sync-structure-target-btn").onclick = () => {
       const baseData = extractUuidAndPaths(currentBasePath);
       const targetData = extractUuidAndPaths(currentTargetPath);
+      // Mirror Base's file selection along with its structure: when Base
+      // has a file selected, Target selects the same file if it exists
+      // at the mirrored path (one-shot; consumed by the next listing).
+      if (baseSelectionName) {
+        PENDING_SELECT.target = baseSelectionName;
+      }
       if (targetData.uuid && baseData.uuid) {
         const newTargetPath = targetData.pathBeforeUuid + targetData.uuid + "/";
         // Handle empty or non-existent pathAfterUuid
