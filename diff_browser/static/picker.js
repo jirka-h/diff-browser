@@ -35,6 +35,23 @@
     function scrollInputToEnd(input) {
       requestAnimationFrame(() => { input.scrollLeft = input.scrollWidth; });
     }
+    // --- Busy cursor ---
+    // Listing a directory can take seconds (the slowest tree dirs take
+    // ~2 s to serve), and a silent panel reads as a dead tool. Show
+    // cursor: progress while any panel load is in flight. Counted, not
+    // boolean: loads nest (Apply Structure probes fallback paths and
+    // every probe ends in a full loadList), so the busy state must
+    // survive until the outermost operation finishes. busyEnd guards
+    // against underflow so a stray extra call cannot wedge the cursor.
+    let busyCount = 0;
+    function busyStart() {
+      busyCount++;
+      document.body.classList.add("busy");
+    }
+    function busyEnd() {
+      busyCount = Math.max(0, busyCount - 1);
+      if (!busyCount) document.body.classList.remove("busy");
+    }
     let baseSelection = null;
     let targetSelection = null;
     // Entry NAME of the current selection in each panel, kept in parallel
@@ -312,6 +329,7 @@
         const btn = document.getElementById(id);
         if (btn) btn.style.display = inArchive ? "none" : "";
       }
+      busyStart();
       try {
         const res = await fetch(`${urlBasePath}/list?path=${encodeURIComponent(path)}`);
         if (!res.ok) {
@@ -350,6 +368,8 @@
         const div = document.getElementById(listId);
         div.innerHTML = "<p style='color:red'><strong>Error:</strong> " + error.message + "</p><p style='font-size:0.9em;'>Use the Reload, Back, Sync or Root buttons above to continue.</p>";
         applyFilter(fside);
+      } finally {
+        busyEnd();
       }
     }
 
@@ -591,35 +611,40 @@
       }
     }
     async function loadListWithFallback(target, path, listId, pathId, isBase, basePath, pathAfterUuid) {
+      busyStart();
       try {
-        const res = await fetch(`${urlBasePath}/list?path=${encodeURIComponent(path)}`);
-        if (res.ok) {
-          loadList(target, path, listId, pathId, isBase);
-          return;
-        }
-      } catch (error) {
-        console.log("Path not found, trying fallback...");
-      }
-      // Try progressively shorter paths by removing path segments
-      const segments = pathAfterUuid.split("/").filter(s => s);
-      for (let i = segments.length - 1; i >= 0; i--) {
-        const fallbackPath = segments.slice(0, i).join("/");
-        const tryPath = basePath + (fallbackPath ? fallbackPath + "/" : "");
-        console.log("Trying fallback: " + tryPath);
         try {
-          const res = await fetch(`${urlBasePath}/list?path=${encodeURIComponent(tryPath)}`);
+          const res = await fetch(`${urlBasePath}/list?path=${encodeURIComponent(path)}`);
           if (res.ok) {
-            console.log("Fallback succeeded: " + tryPath);
-            loadList(target, tryPath, listId, pathId, isBase);
+            loadList(target, path, listId, pathId, isBase);
             return;
           }
         } catch (error) {
-          continue;
+          console.log("Path not found, trying fallback...");
         }
+        // Try progressively shorter paths by removing path segments
+        const segments = pathAfterUuid.split("/").filter(s => s);
+        for (let i = segments.length - 1; i >= 0; i--) {
+          const fallbackPath = segments.slice(0, i).join("/");
+          const tryPath = basePath + (fallbackPath ? fallbackPath + "/" : "");
+          console.log("Trying fallback: " + tryPath);
+          try {
+            const res = await fetch(`${urlBasePath}/list?path=${encodeURIComponent(tryPath)}`);
+            if (res.ok) {
+              console.log("Fallback succeeded: " + tryPath);
+              loadList(target, tryPath, listId, pathId, isBase);
+              return;
+            }
+          } catch (error) {
+            continue;
+          }
+        }
+        // Last resort: try just the base path with UUID
+        console.log("All fallbacks failed, trying base path: " + basePath);
+        loadList(target, basePath, listId, pathId, isBase);
+      } finally {
+        busyEnd();
       }
-      // Last resort: try just the base path with UUID
-      console.log("All fallbacks failed, trying base path: " + basePath);
-      loadList(target, basePath, listId, pathId, isBase);
     }
     loadList("base", initialBasePath, "base-list", "base-path", true);
     loadList("target", initialTargetPath, "target-list", "target-path", false);

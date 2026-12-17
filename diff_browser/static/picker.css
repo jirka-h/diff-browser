@@ -1,4 +1,14 @@
 body { font-family: sans-serif; margin: 0.5em 1.2em 1.2em; max-width: 100%; text-align: center; }
+    /* Busy cursor: picker.js adds .busy to <body> while any panel
+       listing is being fetched (the slowest directories take ~2 s to
+       list). !important overrides the pointer / not-allowed cursor
+       rules of rows and buttons for the duration, so the busy state is
+       visible wherever the pointer happens to be; cursor: progress
+       (not wait) keeps the UI interactive. */
+    body.busy,
+    body.busy * {
+      cursor: progress !important;
+    }
     .picker { border: 1px solid #ccc; border-radius: 8px; padding: 0.8em; width: 49.5%; display: inline-block; vertical-align: top; margin-right: 0; box-sizing: border-box; }
     .picker:last-of-type { margin-right: 0; }
     /* The sort header row sits between the filter row and the list, so the
